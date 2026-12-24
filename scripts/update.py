@@ -313,17 +313,39 @@ def main():
         for name, obj in [("baseline-ROTDATA.json", rot), ("baseline-STOCKRS.json", rs), ("baseline-WIND.json", wind)]:
             save(name, obj)
 
+    etf_info = None
+    if mode == "full":
+        try:
+            import etf_update
+            results, changed = etf_update.main(now)
+            data_now = load("DATA.json")
+            etf_info = {"dates": {e: data_now["etfs"][e]["summary"]["date"]
+                                  for e in etf_update.ETFS},
+                        "fetch": results, "rolled": changed}
+        except Exception as e:
+            print(f"ETF update failed, keep previous holdings: {e}")
+            etf_info = {"error": str(e)[:200]}
+
     manifest = load("manifest.json")
     manifest["updatedAt"] = now.strftime("%Y-%m-%dT%H:%M:%S+08:00")
     manifest["mode"] = {"intraday": "盤中近即時", "early": "15:10提早版", "full": "19:45完整版"}.get(mode, mode)
     manifest["quoteSource"] = source
     manifest["quoteTime"] = rot["intraday"]["quoteTime"]
     manifest["delayNote"] = delay_note
-    manifest["autoUpdated"] = ["輪動圖(ROTDATA)", "個股RS(STOCKRS,成分股)", "風度(WIND)"]
-    manifest["snapshot"] = ["總覽持股/資金流向", "選擇權", "權證通報", "投信", "每日選股六策略", "融資借券", "個股基本面"]
+    manifest["autoUpdated"] = ["輪動圖(ROTDATA)", "個股RS(STOCKRS,成分股)", "風度(WIND)",
+                               "四檔ETF持股/資金流向/權重變化(19:45揭露)"]
+    manifest["snapshot"] = ["選擇權", "權證通報", "投信", "每日選股六策略", "融資借券", "個股基本面"]
     manifest["note"] = ("輪動圖/個股RS/風度由 GitHub Actions 自動更新（盤中每5分鐘、15:10、19:45），"
                         f"報價來源 {source}，{delay_note}，報價時間 {rot['intraday']['quoteTime']}。"
-                        "其餘頁籤為快照並標日期，逐步補齊自動化。")
+                        "四檔 ETF 持股於 19:45 抓各投信官網揭露更新（15:10/盤中不覆蓋，保留前一揭露並標日期）；"
+                        "權重變化圖盤中以揭露股數×鉅亨盤中價估算。其餘頁籤為快照並標日期，逐步補齊自動化。")
+    if etf_info:
+        manifest["etf"] = etf_info
+        if etf_info.get("dates"):
+            for name in ["DATA", "ETFFLOW", "PERF", "WEIGHTCHG"]:
+                manifest["files"][name] = {"file": f"data/{name}.json",
+                                           "date": max(etf_info["dates"].values()),
+                                           "source": "各投信官網揭露（19:45）"}
     for name in ["ROTDATA", "STOCKRS", "WIND"]:
         manifest["files"][name] = {"file": f"data/{name}.json", "date": qdate, "source": source}
     save("manifest.json", manifest)
