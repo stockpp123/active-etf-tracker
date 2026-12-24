@@ -1,0 +1,132 @@
+{
+ "updatedAt": "2026-12-23T19:45:00+08:00",
+ "mode": "snapshot",
+ "note": "GitHub Pages 版初始快照（2026-12-23 資料）；輪動圖/個股RS/風度由 GitHub Actions 盤中每5分鐘更新，其餘頁籤為快照並標日期",
+ "files": {
+  "DATA": {
+   "file": "data/DATA.json",
+   "date": "2026-12-23",
+   "source": "snapshot-2026-12-23"
+  },
+  "PERF": {
+   "file": "data/PERF.json",
+   "date": "2026-12-23",
+   "source": "snapshot-2026-12-23"
+  },
+  "WIND": {
+   "file": "data/WIND.json",
+   "date": "2026-12-23",
+   "source": "snapshot-2026-12-23"
+  },
+  "MARGIN": {
+   "file": "data/MARGIN.json",
+   "date": "2026-12-22",
+   "source": "snapshot-2026-12-23"
+  },
+  "MARGINHIST": {
+   "file": "data/MARGINHIST.json",
+   "date": null,
+   "source": "snapshot-2026-12-23"
+  },
+  "MONTHK": {
+   "file": "data/MONTHK.json",
+   "date": "2026-12-23",
+   "source": "snapshot-2026-12-23"
+  },
+  "TRUSTP": {
+   "file": "data/TRUSTP.json",
+   "date": "2026-12-23",
+   "source": "snapshot-2026-12-23"
+  },
+  "OPTDATA": {
+   "file": "data/OPTDATA.json",
+   "date": "2026-12-23",
+   "source": "snapshot-2026-12-23"
+  },
+  "OPTEXTRA": {
+   "file": "data/OPTEXTRA.json",
+   "date": null,
+   "source": "snapshot-2026-12-23"
+  },
+  "OPTFUT": {
+   "file": "data/OPTFUT.json",
+   "date": "2026-12-23",
+   "source": "snapshot-2026-12-23"
+  },
+  "TRUSTD": {
+   "file": "data/TRUSTD.json",
+   "date": null,
+   "source": "snapshot-2026-12-23"
+  },
+  "ETFFLOW": {
+   "file": "data/ETFFLOW.json",
+   "date": null,
+   "source": "snapshot-2026-12-23"
+  },
+  "ALLS": {
+   "file": "data/ALLS.json",
+   "date": null,
+   "source": "snapshot-2026-12-23"
+  },
+  "FUNDX": {
+   "file": "data/FUNDX.json",
+   "date": null,
+   "source": "snapshot-2026-12-23"
+  },
+  "SCAN": {
+   "file": "data/SCAN.json",
+   "date": "2026-12-23",
+   "source": "snapshot-2026-12-23"
+  },
+  "MSCAN": {
+   "file": "data/MSCAN.json",
+   "date": null,
+   "source": "snapshot-2026-12-23"
+  },
+  "S333SCAN": {
+   "file": "data/S333SCAN.json",
+   "date": "2026-12-23",
+   "source": "snapshot-2026-12-23"
+  },
+  "S333SCAN90": {
+   "file": "data/S333SCAN90.json",
+   "date": "2026-12-23",
+   "source": "snapshot-2026-12-23"
+  },
+  "S318SCAN": {
+   "file": "data/S318SCAN.json",
+   "date": "2026-12-23",
+   "source": "snapshot-2026-12-23"
+  },
+  "S715SCAN": {
+   "file": "data/S715SCAN.json",
+   "date": "2026-12-23",
+   "source": "snapshot-2026-12-23"
+  },
+  "S118SCAN": {
+   "file": "data/S118SCAN.json",
+   "date": "2026-12-23",
+   "source": "snapshot-2026-12-23"
+  },
+  "ROTDATA": {
+   "file": "data/ROTDATA.json",
+   "date": "2026-12-23",
+   "source": "snapshot-2026-12-23"
+  },
+  "STOCKRS": {
+   "file": "data/STOCKRS.json",
+   "date": "2026-12-23",
+   "source": "snapshot-2026-12-23"
+  },
+  "WARRANT": {
+   "file": "data/WARRANT.json",
+   "date": null,
+   "source": "snapshot-2026-12-23"
+  },
+  "FUND": {
+   "file": "data/FUND.json",
+   "date": null,
+   "source": "snapshot-2026-12-23"
+  }
+ }
+}
