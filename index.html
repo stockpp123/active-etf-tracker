@@ -916,6 +916,7 @@ function windCard(x,title,role,idx){
   var st=WSTATE[x.state],above=x.close>=x.ma20,rising=x.hist>x.histPrev;
   var live=WIND.live||WIND.intraday;
   var qtime=live?(idx==="otc"?(live.otcQuoteTime||live.quoteTime):live.quoteTime):null;
+  if(qtime)qtime=qtime.slice(0,16); /* YYYY-MM-DD HH:MM */
   var priceLab=live&&live.mode!=="closeEstimate"?("盤中（"+(qtime||WIND.date)+"）")
     :live?("收盤估算（"+WIND.date+"）"):("收盤（"+WIND.date+"）");
   return '<div class="card"><h3 style="margin:0;font-size:17px">'+title+' <span class="dim" style="font-size:13.5px;font-weight:500">'+role+'</span></h3>'+
@@ -933,11 +934,16 @@ function windCard(x,title,role,idx){
 function windSection(){
   var o=WIND.otc,t=WIND.taiex,H=WIND.history;
   var live=WIND.live||WIND.intraday;
+  var meta=window.__ghMeta||{};
+  var qt=live&&live.quoteTime?live.quoteTime.slice(0,16):null; /* YYYY-MM-DD HH:MM */
+  var updT=meta.updatedAt?meta.updatedAt.slice(0,10)+" "+meta.updatedAt.slice(11,16):null;
   var sub=live&&live.mode!=="closeEstimate"
-    ? '盤中近即時估算：報價 <b class="num">'+(live.quoteTime||WIND.date)+'</b>（'+(live.source||"")+'，'+(live.delayNote||"")+'），瀏覽器每 30 秒自動更新指針；收盤後以正式值為準。'
+    ? '資料截至 <b class="num">'+(qt||WIND.date)+'</b> 盤中估算（'+(live.source||"")+'，'+(live.delayNote||"")+'），瀏覽器每 30 秒自動更新指針；收盤後以正式值為準。'
     : live
-    ? '資料截至 <b class="num">'+WIND.date+'</b> 收盤估算（'+(live.source||"")+'，報價 '+(live.quoteTime||"")+'），待官方定案。'
-    : '資料截至 <b class="num">'+WIND.date+'</b> 收盤正式值（發布時快照，非即時）。';
+    ? '資料截至 <b class="num">'+(qt||WIND.date)+'</b> 收盤估算（'+(live.source||"")+'），待官方定案。'
+    : meta.mode==="盤中近即時"&&meta.quoteTime
+    ? '資料截至 <b class="num">'+meta.quoteTime.slice(0,16)+'</b> 盤中估算（'+(meta.quoteSource||"")+'，'+(meta.delayNote||"")+'）。'
+    : '資料截至 <b class="num">'+(updT&&updT.slice(0,10)===WIND.date?updT:WIND.date)+'</b> 收盤正式值。';
   var h='<h2>台股市場行情・風度指標</h2>'+
    '<div class="sub">'+sub+'櫃買為主、加權為輔：指數站上 20 日均線（月線）通道上緣（+2%）為強風循環、跌破下緣（−2%）為無風循環、通道內為循環交界；當日風度再看 MACD 柱狀體比前一交易日升或降，判定強風／亂流／陣風／無風。</div>';
   function cycColor(c){return c==="強風循環"?"#f6465d":c==="無風循環"?"#1fc98b":"#94a3b8"}
@@ -3718,6 +3724,7 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
    var bust="?t="+Math.floor(Date.now()/60000);
    return fetch("data/manifest.json"+bust,{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(meta){
      if(!meta)return;
+     window.__ghMeta=meta;
      var jobs=FILES.map(function(name){
        return fetch("data/"+name+".json?v="+encodeURIComponent(meta.updatedAt||bust)).then(function(r){return r.ok?r.json():null}).then(function(obj){
          if(obj){window[name]=enrich(name,obj);if(name==="ALLS"){try{_dirMap=null;_dirList=null}catch(e){}}}
