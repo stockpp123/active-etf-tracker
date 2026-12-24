@@ -2613,7 +2613,7 @@ function stockView(){
     var chg=info?info.chg:(tmeta?tmeta.chg:null),mkt=info?info.mkt:(tmeta?tmeta.mkt:null);
     var heldCount=rows.filter(function(r){return r.x}).length;
     acts.sort(function(p,q){return q.date<p.date?-1:1});
-    var out='<div class="card"><div class="stockhead"><div class="stockheadmain"><h3 style="margin:0;font-size:20px">'+esc(name)+' <span class="dim num">'+code+'</span>'+(mkt?' <span class="pill">'+mkt+'</span>':"")+'<span class="pill">'+(heldCount?'四檔 ETF 持有 '+heldCount+'/4':'四檔 ETF 未持有')+'</span></h3><div class="sub">'+DATA.date+' 收盤 <b class="num" style="color:var(--text)">'+price(close)+'</b> 元'+(chg!=null?' <span class="num '+cls(chg)+'">'+signed(chg,2)+'%</span>':"")+(heldCount?"":'・四檔主動式 ETF 目前都未持有，下方投信買賣超為全市場投信合計')+'</div></div><button type="button" class="copylinkbtn" data-copylink="1" aria-label="複製 '+esc(name)+' '+code+' 個股頁連結">複製此頁連結</button></div><input type="text" class="copylinkinput" data-copylinkinput="1" readonly hidden aria-label="個股頁連結"></div>';
+    var out='<div class="card"><div class="stockhead"><div class="stockheadmain"><h3 style="margin:0;font-size:20px">'+esc(name)+' <span class="dim num">'+code+'</span>'+(mkt?' <span class="pill">'+mkt+'</span>':"")+'<span class="pill">'+(heldCount?'四檔 ETF 持有 '+heldCount+'/4':'四檔 ETF 未持有')+'</span></h3><div class="sub" id="stockPriceLine">'+((typeof ALLS!=="undefined"&&ALLS&&ALLS.date)?ALLS.date+" ":"快照")+'收盤 <b class="num" style="color:var(--text)">'+price(close)+'</b> 元'+(chg!=null?' <span class="num '+cls(chg)+'">'+signed(chg,2)+'%</span>':"")+(heldCount?"":'・四檔主動式 ETF 目前都未持有，下方投信買賣超為全市場投信合計')+'</div></div><button type="button" class="copylinkbtn" data-copylink="1" aria-label="複製 '+esc(name)+' '+code+' 個股頁連結">複製此頁連結</button></div><input type="text" class="copylinkinput" data-copylinkinput="1" readonly hidden aria-label="個股頁連結"></div>';
     out+=stockRsHtml(code);
     out+=stockMarginHtml(code);
     var tab=state.stockTab==="fund"?"fund":"flow";
@@ -2638,6 +2638,7 @@ function stockView(){
     out+="</div>";
     out+='<div data-spanel="fund"'+(tab==="fund"?"":" hidden")+'>'+fundSection(code)+"</div>";
     res.innerHTML=out;
+    if(window.__stockTick)window.__stockTick(code);
     document.title=code+" "+name+"｜主動式 ETF 持股追蹤";
     var copyBtn=res.querySelector("[data-copylink]");
     if(copyBtn)copyBtn.onclick=function(){
@@ -3985,6 +3986,33 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
  window.__wchgTick=tick;
  tick();
  setInterval(tick,30000);
+})();
+</script>
+<script>
+(function(){
+  function taipeiNow(){return new Date(Date.now()+(8*60+new Date().getTimezoneOffset())*60000)}
+  function z(n){return (n<10?"0":"")+n}
+  function fmtT(d){return z(d.getHours())+":"+z(d.getMinutes())+":"+z(d.getSeconds())}
+  function fmtD(d){return d.getFullYear()+"-"+z(d.getMonth()+1)+"-"+z(d.getDate())}
+  window.__stockTick=function(code){
+    if(!code)return;
+    fetch("https://ws.api.cnyes.com/ws/api/v1/quote/quotes/TWS:"+encodeURIComponent(code)+":STOCK")
+    .then(function(r){return r.json()}).then(function(j){
+      var q=j&&j.data&&j.data[0]; if(!q)return;
+      var el=document.getElementById("stockPriceLine"); if(!el)return;
+      var px=q["6"],prev=q["21"],pct=q["56"],ts=q["200007"];
+      if(px==null||!ts)return;
+      if(pct==null&&prev)pct=(px/prev-1)*100;
+      var qt=new Date(ts*1000+(8*60+new Date().getTimezoneOffset())*60000);
+      var today=fmtD(taipeiNow()),qd=fmtD(qt);
+      var delay=Math.max(0,Math.round(Date.now()/1000-ts));
+      var cls=pct>0?"up":(pct<0?"down":""),sign=pct>0?"+":"";
+      el.innerHTML=(qd===today?"盤中":"最新")+' <b class="num" style="color:var(--text)">'+px+'</b> 元'
+        +(pct!=null?' <span class="num '+cls+'">'+sign+pct.toFixed(2)+'%</span>':"")
+        +' <span class="dim">（鉅亨報價 '+qd+' '+fmtT(qt)+(qd===today?'，延遲約 '+delay+' 秒':'')+'；昨收 '+(prev!=null?prev:"—")+'）</span>';
+    }).catch(function(){});
+  };
+  setInterval(function(){var m=location.hash.match(/stock\/(\w+)/);if(m)window.__stockTick(m[1])},30000);
 })();
 </script>
 </body>
