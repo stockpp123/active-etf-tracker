@@ -563,6 +563,14 @@ table.ftbl tbody tr:hover td{background:rgba(255,255,255,.025)}
 .aicomment{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;margin:10px 0 4px;line-height:1.75;font-size:14.5px}
 .aicomment h3{margin:0 0 4px;font-size:15px}
 .aicomment p{margin:4px 0}
+.sigbadge{display:inline-block;font-size:10.5px;line-height:1.5;padding:0 6px;border-radius:99px;margin:1px 4px 0 0;font-weight:700;white-space:nowrap}
+.sig-strong{background:rgba(242,109,109,.18);color:#ff8a8a;border:1px solid rgba(242,109,109,.55)}
+.sig-burst{background:rgba(255,176,66,.16);color:#ffb042;border:1px solid rgba(255,176,66,.55)}
+.sig-warn{background:rgba(160,170,190,.14);color:#aab6c8;border:1px solid rgba(160,170,190,.5)}
+.wchg-name .nm{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sigfilter{margin:8px 0 2px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sigfilter button{min-height:40px;padding:8px 14px;border-radius:99px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:13.5px;cursor:pointer}
+.sigfilter button.on{background:rgba(242,109,109,.18);border-color:rgba(242,109,109,.6);color:#ff8a8a;font-weight:700}
 .wchg-mid{text-align:center;color:#8fa0b5;font-size:12.5px;padding:8px 0;cursor:pointer}
 .wchg-mid:hover{color:#cfd6e4}
 @media(max-width:560px){.wchg-row{grid-template-columns:minmax(96px,36%) 1fr 60px 48px;font-size:12px;gap:5px}}
@@ -583,7 +591,7 @@ table.ftbl tbody tr:hover td{background:rgba(255,255,255,.025)}
 </div>
 <script>
 var DATA=null;
-var state = {view:"home", etf:"00981A", scope:"ALL", dir:"buy", sort:"lots", q:"", stock:null, prev:null, wind:"gauge", windIdx:"otc", windRange:"1m", monthk:"taiex", winEtf:"00981A", win:"1", trustWin:"1", trustSort:"amt", revRange:"36", trustDate:null, trustExpand:false, stockTab:"flow", flowTab:"trust", marginRange:"3m", scanDate:null, scanSort:"volRatio", scanMinVol:500, scanMinPrice:50, scanMode:"daily", mscanMonth:null, mscanSort:"volRatio", mscanMinAvgVol:500, mscanMinPrice:50, s333Date:null, s333Sort:"breakoutPct", s333Breakout:"200", s318Date:null, s318Sort:"breakoutPct", s715Date:null, s715Sort:"revYoy", s715ShowAll:false, s118Date:null, s118Sort:"exceedPct", s118Vol:"vol500", opt:null, warrantDate:"2026-12-22", warrantType:"all", warrantQ:"", warrantOpen:null,wchgExpand:false};
+var state = {view:"home", etf:"00981A", scope:"ALL", dir:"buy", sort:"lots", q:"", stock:null, prev:null, wind:"gauge", windIdx:"otc", windRange:"1m", monthk:"taiex", winEtf:"00981A", win:"1", trustWin:"1", trustSort:"amt", revRange:"36", trustDate:null, trustExpand:false, stockTab:"flow", flowTab:"trust", marginRange:"3m", scanDate:null, scanSort:"volRatio", scanMinVol:500, scanMinPrice:50, scanMode:"daily", mscanMonth:null, mscanSort:"volRatio", mscanMinAvgVol:500, mscanMinPrice:50, s333Date:null, s333Sort:"breakoutPct", s333Breakout:"200", s318Date:null, s318Sort:"breakoutPct", s715Date:null, s715Sort:"revYoy", s715ShowAll:false, s118Date:null, s118Sort:"exceedPct", s118Vol:"vol500", opt:null, warrantDate:"2026-12-22", warrantType:"all", warrantQ:"", warrantOpen:null,wchgExpand:false,wchgSignalOnly:false};
 var app = document.getElementById("app");
 /* 深連結：公開連結（muse.ai/s/…）轉址／外殼載入時，網址 hash 不會進到頁面裡，
    只帶 #stock/3036 貼給別人會落在總覽。所以複製連結以 query 為主：
@@ -759,6 +767,8 @@ function bindSegs(){
     el.onclick=function(){state.prev=null;state.view="weight";render();window.scrollTo(0,0);if(window.__wchgTick)window.__wchgTick()};});
   Array.prototype.forEach.call(document.querySelectorAll("[data-wchgtoggle]"),function(el){
     el.onclick=function(){state.wchgExpand=!state.wchgExpand;var y=window.scrollY;render();window.scrollTo(0,y)};});
+  Array.prototype.forEach.call(document.querySelectorAll("[data-wchgsig]"),function(el){
+    el.onclick=function(){state.wchgSignalOnly=!state.wchgSignalOnly;var y=window.scrollY;render();window.scrollTo(0,y)};});
   Array.prototype.forEach.call(document.querySelectorAll("[data-stock]"),function(el){
     function go(){state.prev={view:state.view,etf:state.etf,trustWin:state.trustWin,trustSort:state.trustSort,trustDate:state.trustDate,scroll:window.scrollY||0};
       state.view="stock";state.stock=el.getAttribute("data-stock");render();jumpScroll(0)}
@@ -1853,6 +1863,22 @@ function wchgRows(){
   }
   return null;
 }
+/* 買進訊號標記（透明規則，成交值占比統計，不是投資建議）：
+   強勢流入：pp>=+0.30 且當日漲幅>0；爆量關注：今日占比>=近20日平均3倍且 pp>=+0.10；
+   量價背離警示（非買進）：pp>=+0.30 但股價下跌，或 pp<=-0.30 但股價上漲。 */
+function flowSignals(r){
+  var out=[];
+  if(r.pp>=0.30&&r.chg!=null&&r.chg>0)out.push({k:"strong",label:"強勢流入"});
+  if(r.avg20>0&&r.share!=null&&r.share>=3*r.avg20&&r.pp>=0.10)out.push({k:"burst",label:"爆量關注"});
+  if(r.pp>=0.30&&r.chg!=null&&r.chg<0)out.push({k:"warn",label:"背離警示·量增價跌"});
+  if(r.pp<=-0.30&&r.chg!=null&&r.chg>0)out.push({k:"warn",label:"背離警示·量縮價漲"});
+  return out;
+}
+function flowSignalBadges(r){
+  return flowSignals(r).map(function(x){
+    return '<span class="sigbadge sig-'+x.k+'">'+x.label+'</span>';
+  }).join("");
+}
 function flowAIComment(rows,info){
   if(!rows||!rows.length)return "";
   var sorted=rows.slice().sort(function(a,b){return b.pp-a.pp});
@@ -1876,6 +1902,13 @@ function flowAIComment(rows,info){
   if(div1)h+=' '+esc(div1.name)+' 成交熱度升（'+fmtPP(div1.pp)+'）但股價跌 '+signed(div1.chg,1)+'%，量價背離。';
   if(div2)h+=' '+esc(div2.name)+' 股價漲 '+signed(div2.chg,1)+'% 但成交占比降（'+fmtPP(div2.pp)+'），熱度沒跟上。';
   h+='</p>';
+  var sigStrong=sorted.filter(function(r){return flowSignals(r).some(function(x){return x.k==="strong"})});
+  var sigBurst=sorted.filter(function(r){return flowSignals(r).some(function(x){return x.k==="burst"})});
+  var sigWarn=sorted.filter(function(r){return flowSignals(r).some(function(x){return x.k==="warn"})});
+  function sigNames(list){return list.slice(0,3).map(function(r){return esc(r.name)}).join('、')}
+  h+='<p>買進訊號：強勢流入 '+sigStrong.length+' 檔'+(sigStrong.length?'（'+sigNames(sigStrong)+'）':'')
+    +'、爆量關注 '+sigBurst.length+' 檔'+(sigBurst.length?'（'+sigNames(sigBurst)+'）':'')
+    +'、量價背離警示 '+sigWarn.length+' 檔'+(sigWarn.length?'（'+sigNames(sigWarn)+'）':'')+'。</p>';
   h+='<p>一句話：今天的錢集中在'+esc(topG[0].group)+'等族群，'+esc(botG[0].group)+'的成交占比相對近20日明顯退潮。</p>';
   h+='<p class="dim" style="font-size:12.5px">依'+when+'成交值占比自動生成（族群 pp 為成分股加總），僅描述資金流向，不是投資建議。</p></div>';
   return h;
@@ -1898,19 +1931,25 @@ function weightChgSection(){
     +'基準期間 '+FLOW.baseDays[0]+'～'+FLOW.baseDays[1]
     +'（證交所/櫃買盤後成交值，19:45滾動）。';
   var rows=info.rows.slice().sort(function(a,b){return b.pp-a.pp});
-  h+='<div class="sub">'+label+'</div>'+flowAIComment(rows,info)+'<div class="wchg" id="wchgBox">';
+  var sigRows=rows.filter(function(r){return flowSignals(r).length});
+  h+='<div class="sub">'+label+'</div>'+flowAIComment(rows,info)
+    +'<div class="sigfilter"><button type="button" data-wchgsig="1" class="'+(state.wchgSignalOnly?'on':'')+'" aria-pressed="'+!!state.wchgSignalOnly+'">只看訊號（'+sigRows.length+' 檔）</button>'
+    +'<span class="dim" style="font-size:12.5px">強勢流入＝pp≥+0.30 且上漲；爆量關注＝今日占比≥近20日平均3倍且 pp≥+0.10；背離警示＝pp≥+0.30 但下跌、或 pp≤-0.30 但上漲（非買進）。</span></div>'
+    +'<div class="wchg" id="wchgBox">';
   var max=Math.max.apply(null,rows.map(function(r){return Math.abs(r.pp)}).concat([0.01]));
   function row(r){
     var w=Math.min(50,Math.abs(r.pp)/max*50);
     var bar=r.pp>=0?'<i class="pos" style="width:'+w+'%"></i>':'<i class="neg" style="width:'+w+'%"></i>';
     var chg=r.chg==null?'—':signed(r.chg,1)+'%';
     return '<div class="wchg-row" data-stock="'+r.code+'" role="button" tabindex="0" aria-label="'+esc(r.name)+' 個股頁">'
-      +'<div class="wchg-name"><b>'+esc(r.name)+'</b> <span class="dim num">'+r.code+' '+esc(r.group)+'</span></div>'
+      +'<div class="wchg-name"><span class="nm"><b>'+esc(r.name)+'</b> <span class="dim num">'+r.code+' '+esc(r.group)+'</span></span>'+flowSignalBadges(r)+'</div>'
       +'<div class="wchg-bar">'+bar+'</div>'
       +'<div class="wchg-pp num '+cls(r.pp)+'">'+fmtPP(r.pp)+'</div>'
       +'<div class="wchg-chg num '+cls(r.chg)+'">'+chg+'</div></div>';
   }
-  if(state.wchgExpand||rows.length<=32){
+  if(state.wchgSignalOnly){
+    h+=sigRows.length?sigRows.map(row).join(""):'<div class="wchg-mid">目前沒有符合訊號的股票</div>';
+  }else if(state.wchgExpand||rows.length<=32){
     h+=rows.map(row).join("");
     if(rows.length>32)h+='<div class="wchg-mid" data-wchgtoggle="1">收合（只看前後各15檔）</div>';
   }else{
@@ -1920,7 +1959,7 @@ function weightChgSection(){
     h+=bottom.map(row).join("");
   }
   h+='</div>';
-  h+=plain("紅條向右＝這檔今天占全市場成交值的比重比近20日平均高（資金流入），綠條向左＝比重變低（資金流出），右欄為 pp 變化與該股當日漲跌%（紅漲綠跌）。占比變高不代表股價上漲，只代表今天的成交熱度相對過去20日集中到這檔。點任一檔進個股頁。");
+  h+=plain("紅條向右＝這檔今天占全市場成交值的比重比近20日平均高（資金流入），綠條向左＝比重變低（資金流出），右欄為 pp 變化與該股當日漲跌%（紅漲綠跌）。占比變高不代表股價上漲，只代表今天的成交熱度相對過去20日集中到這檔。訊號為成交值占比統計，不是投資建議；歷史樣本僅21天且無逐日漲跌資料，未做訊號隔日表現回測。點任一檔進個股頁。");
   return h;
 }
 
@@ -4000,7 +4039,7 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
      var denom=idxAmt*(FLOW.denomRatio||1);
      var rows=stocks.filter(function(s){return q[s.code]}).map(function(s){
        var share=q[s.code].amt/denom*100;
-       return {code:s.code,name:s.name,group:s.group,share:share,
+       return {code:s.code,name:s.name,group:s.group,share:share,avg20:s.avg20,
                pp:share-s.avg20,chg:q[s.code].chg};
      });
      WCHG_LIVE={live:true,rows:rows,quoteTime:qtime,coverage:rows.length,
