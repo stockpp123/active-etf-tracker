@@ -12,7 +12,7 @@
 報價來源：證交所 MIS（近即時）優先，失敗改鉅亨 cnyes（近即時，實測延遲數秒至1分鐘），
 再失敗改 Yahoo Finance（延遲約15-20分鐘）。
 抓不到或覆蓋不足時不寫入，保留前值，絕不顯示 0 或假資料。
-其餘頁籤（持股/投信/選擇權/權證/六策略/融資）目前為快照，見 manifest 說明。
+full 模式另滾動選擇權/權證/投信/融資借券（各 scripts/*_update.py，抓不到保留前值標日期）。
 """
 import json
 import os
@@ -339,6 +339,14 @@ def main():
             etf_info["robust"] = robust_info
         except Exception as e:
             print(f"ROBUST scan failed, keep previous: {e}")
+        for mod_name in ["options_update", "trust_update", "margin_update", "warrant_update"]:
+            try:
+                mod = __import__(mod_name)
+                info = mod.main(now)
+                etf_info = etf_info or {}
+                etf_info[mod_name] = info
+            except Exception as e:
+                print(f"{mod_name} failed, keep previous: {e}")
         try:
             import flow_update
             flow_results = flow_update.main(now)
@@ -357,13 +365,15 @@ def main():
                                "四檔ETF持股/資金流向(19:45揭露)",
                                "資金流向百分點FLOW(19:45成交值基準/盤中前端每30秒)",
                                "個股目錄收盤ALLS(19:45)", "MACD突破掃描MACDSCAN(19:45)",
-                               "穩健出量A/B/C掃描ROBUSTSCAN(19:45)"]
-    manifest["snapshot"] = ["選擇權", "權證通報", "投信", "每日選股六策略(MACD/穩健出量除外)", "融資借券", "個股基本面"]
+                               "穩健出量A/B/C掃描ROBUSTSCAN(19:45)", "選擇權OPTDATA/OPTEXTRA/OPTFUT(19:45)",
+                               "投信TRUSTP/TRUSTD(19:45)", "融資借券MARGIN/MARGINHIST(19:45)",
+                               "權證通報WARRANT(19:45,MoneyDJ未更新時標pending)"]
+    manifest["snapshot"] = ["每日選股六策略(MACD/穩健出量除外)", "個股基本面"]
     manifest["note"] = ("輪動圖/個股RS/風度由 GitHub Actions 自動更新（盤中每5分鐘、15:10、19:45），"
                         f"報價來源 {source}，{delay_note}，報價時間 {rot['intraday']['quoteTime']}。"
                         "四檔 ETF 持股於 19:45 抓各投信官網揭露更新（15:10/盤中不覆蓋，保留前一揭露並標日期）；"
                         "權重變化圖為資金流向百分點（AI供應鏈成分股成交值占比 vs 近20日平均，基準證交所/櫃買盤後成交值），"
-                        "盤中前端每30秒以鉅亨成交值估算、19:45 滾動基準。其餘頁籤為快照並標日期，逐步補齊自動化。")
+                        "盤中前端每30秒以鉅亨成交值估算、19:45 滾動基準。選擇權/投信/融資借券/權證通報於19:45盤後自動更新，抓不到保留前值並標日期（權證分點未更新時標pending不寫假0）；融資借券公布較晚，日期可能落後一交易日。每日選股六策略與個股基本面仍為快照並標日期。")
     if etf_info:
         manifest["etf"] = etf_info
         if etf_info.get("dates"):
@@ -394,6 +404,30 @@ def main():
         manifest["files"]["MACDSCAN"] = {
             "file": "data/MACDSCAN.json", "date": macd.get("date"),
             "source": "證交所/櫃買盤後行情，19:45滾動（scripts/macd_update.py）"}
+    except Exception:
+        pass
+    for name, key, src in [
+            ("OPTDATA", "date", "期交所/FinMind盤後，19:45滾動"),
+            ("OPTEXTRA", "volDate", "期交所/FinMind盤後，19:45滾動（近5年百分位沿用標明日期）"),
+            ("OPTFUT", "date", "期交所三大法人台指期，19:45滾動"),
+            ("TRUSTP", "date", "證交所/櫃買投信明細，19:45滾動"),
+            ("MARGIN", "date", "證交所/櫃買融資融券與借券，19:45滾動（公布較晚可能落後一日）")]:
+        try:
+            obj = load(f"{name}.json")
+            manifest["files"][name] = {"file": f"data/{name}.json", "date": obj.get(key), "source": src}
+        except Exception:
+            pass
+    try:
+        w = load("WARRANT.json")
+        manifest["files"]["WARRANT"] = {"file": "data/WARRANT.json",
+            "date": (w.get("days") or [{}])[0].get("date"),
+            "source": "證交所/櫃買權證行情+MoneyDJ分點，19:45滾動（分點未更新標pending）"}
+        manifest["files"]["TRUSTD"] = {"file": "data/TRUSTD.json",
+            "date": manifest["files"].get("TRUSTP", {}).get("date"),
+            "source": "證交所/櫃買投信明細，19:45滾動"}
+        manifest["files"]["MARGINHIST"] = {"file": "data/MARGINHIST.json",
+            "date": manifest["files"].get("MARGIN", {}).get("date"),
+            "source": "證交所/櫃買融資融券與借券，19:45滾動"}
     except Exception:
         pass
     save("manifest.json", manifest)
