@@ -533,6 +533,31 @@ def pct_ranks(vals):
     return ranks
 
 
+def union_items(b_items, q_items, prev_u=None):
+    """綜合聯集：穩健出量高勝率(b)＋品質趨勢2.6(q)聯集等權，標來源。"""
+    merged = {}
+    for src, items in (("穩健出量高勝率", b_items), ("品質趨勢2.6", q_items)):
+        for x in items:
+            y = merged.get(x["code"])
+            if y is None:
+                y = dict(x); y["sources"] = [src]; merged[x["code"]] = y
+            else:
+                y["sources"].append(src)
+                for k, v in x.items():
+                    if y.get(k) is None and v is not None:
+                        y[k] = v
+                y["score"] = max(y.get("score") or 0, x.get("score") or 0)
+    prev = {x["code"]: x for x in (prev_u or [])}
+    out = list(merged.values())
+    for y in out:
+        y["source"] = "＋".join(y["sources"])
+        p = prev.get(y["code"])
+        y["extend"] = bool(p)
+        y["streak"] = (p.get("streak", 1) + 1) if p else 1
+    out.sort(key=lambda x: -(x.get("score") or 0))
+    return out
+
+
 def scan_day(state, iso, rev, fin, prev_day, qual=None):
     taiex = state.get("taiex") or []
     tx_ret60 = taiex[-1] / taiex[-61] - 1 if len(taiex) >= 61 and taiex[-61] else None
@@ -696,6 +721,9 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None):
         "c": {"qualCount": len(a_all), "graceCount": len(grace),
               "items": c_items + grace},
         "q": {"qualCount": len(q_cand), "items": q_cand[:15]},
+        "u": {"qualCount": len(union_items(b_items, q_cand[:15])),
+              "items": union_items(b_items, q_cand[:15],
+                                   ((prev_day or {}).get("u", {}) or {}).get("items"))},
     }
 
 
@@ -775,11 +803,20 @@ def main(now=None):
         return {"date": scan.get("date"), "fetched": fetched}
     days = {d["date"]: d for d in scan.get("days", [])}
     prev_day = days.get(max([k for k in days if k < state["date"]], default=None))
-    if state["date"] not in days or fetched or qual_updated or "q" not in days[state["date"]]:
+    if state["date"] not in days or fetched or qual_updated or "u" not in days[state["date"]]:
         day = scan_day(state, state["date"], fund["rev"], fund["fin"], prev_day, fund.get("qual"))
         day["revYm"] = fund.get("revYm")
         day["finQuarter"] = fund.get("finQuarter")
         days[state["date"]] = day
+    for k in sorted(days):
+        d = days[k]
+        if "u" not in d and "b" in d and "q" in d:
+            prev_u = None
+            earlier = [x for x in sorted(days) if x < k]
+            if earlier:
+                prev_u = (days[earlier[-1]].get("u") or {}).get("items")
+            items = union_items(d["b"]["items"], d["q"]["items"], prev_u)
+            d["u"] = {"qualCount": len(items), "items": items}
     recent = [days[k] for k in sorted(days)][-10:]
     recent.reverse()
     save("ROBUSTSCAN.json", {"date": state["date"], "days": recent})
