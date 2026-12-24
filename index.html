@@ -1983,14 +1983,16 @@ function flowSigDays(rows,info){
   var days={};
   if(typeof FLOW==="undefined"||!FLOW||!FLOW.history)return days;
   var hist=FLOW.history;
-  var series=hist.map(function(h){return {shares:h.shares,chg:h.chg||{}}});
+  var series=hist.map(function(h){return {date:h.date,shares:h.shares,chg:h.chg||{}}});
   if(info&&info.live){
     var sh={},cg={};
     rows.forEach(function(r){sh[r.code]=r.share;cg[r.code]=r.chg});
-    series.push({shares:sh,chg:cg});
+    /* 今日 live 必須計入連續天數（收盤後保留今日估算至19:45正式滾動，
+       否則退回基準日快照會少算今天，如中磊12/24應為第3天卻顯示第2天） */
+    series.push({date:info.quoteTime?info.quoteTime.slice(0,10):"",shares:sh,chg:cg});
   }
   rows.forEach(function(r){
-    var n=0;
+    var n=0,start="";
     for(var i=series.length-1;i>=20;i--){
       var share=series[i].shares[r.code];
       if(share==null)break;
@@ -2004,17 +2006,18 @@ function flowSigDays(rows,info){
       var avg=sum/20,pp=share-avg,chg=series[i].chg[r.code];
       var sig=(pp>=0.30&&chg!=null&&chg>0)||(avg>0&&share>=3*avg&&pp>=0.10);
       if(!sig)break;
-      n++;
+      n++;start=series[i].date;
     }
-    if(n>0)days[r.code]=n;
+    if(n>0)days[r.code]={n:n,start:start};
   });
   return days;
 }
 function flowDayBadge(r){
   if(!r.sigDay)return "";
+  var since=r.sigStart?('（'+r.sigStart.slice(5).replace("-","/")+'起）'):"";
   return r.sigDay>=3
-    ? '<span class="sigbadge sig-day" title="強勢流入/爆量連續符合第'+r.sigDay+'個交易日">訊號第'+r.sigDay+'天·可進場觀察</span>'
-    : '<span class="sigbadge sig-daywait" title="強勢流入/爆量連續符合第'+r.sigDay+'個交易日，回測延遲進場較佳">訊號第'+r.sigDay+'天·等回檔</span>';
+    ? '<span class="sigbadge sig-day" title="強勢流入/爆量自'+r.sigStart+'連續符合第'+r.sigDay+'個交易日（含今日）">訊號第'+r.sigDay+'天'+since+'·可進場觀察</span>'
+    : '<span class="sigbadge sig-daywait" title="強勢流入/爆量自'+r.sigStart+'連續符合第'+r.sigDay+'個交易日（含今日），回測延遲進場較佳">訊號第'+r.sigDay+'天'+since+'·等回檔</span>';
 }
 /* 大盤濾網狀態：FLOW.market（FMTQIK 收盤 MA60，19:45滾動）；
    盤中以鉅亨加權指數估算今日收盤重算 MA60 並標示。 */
@@ -2102,7 +2105,7 @@ function weightChgSection(){
   var rows=info.rows.slice().sort(function(a,b){return b.pp-a.pp});
   flowAttachScores(rows);
   var sigDays=flowSigDays(rows,info);
-  rows.forEach(function(r){r.sigDay=sigDays[r.code]||0});
+  rows.forEach(function(r){var d=sigDays[r.code];r.sigDay=d?d.n:0;r.sigStart=d?d.start:""});
   var mkt=flowMarket(info);
   var sigRows=rows.filter(function(r){return flowSignals(r).length})
     .sort(function(a,b){return b.score-a.score});
@@ -4192,7 +4195,9 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
  function tick(){
    var now=tpeNow();
    if(typeof FLOW==="undefined"||!FLOW||!FLOW.rows||running)return;
-   if(!now.weekday||now.mins<9*60||now.mins>13*60+35||now.date<=FLOW.baseDate){
+   /* 收盤後保留今日鉅亨收盤估算至19:45 FLOW正式滾動，避免退回基準日
+      快照少算今日訊號天數；19:45後或非今日報價才清除。 */
+   if(!now.weekday||now.mins<9*60||now.mins>19*60+44||now.date<=FLOW.baseDate){
      if(WCHG_LIVE){WCHG_LIVE=null;if(state.view==="weight"){var y=window.scrollY;render();window.scrollTo(0,y)}}
      return;
    }
@@ -4220,9 +4225,9 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
      })});
      if(!newest||!idxAmt||Object.keys(q).length<stocks.length*0.8){setTimeout(tick,10000);return}
      var ageSec=Math.floor(Date.now()/1000)-newest;
-     if(ageSec>900){setTimeout(tick,10000);return}
      var qtime=fmtTPE(newest);
      if(qtime.slice(0,10)!==now.date){setTimeout(tick,10000);return}
+     if(now.mins<=13*60+35&&ageSec>900){setTimeout(tick,10000);return}
      var denom=idxAmt*(FLOW.denomRatio||1);
      var rows=stocks.filter(function(s){return q[s.code]}).map(function(s){
        var share=q[s.code].amt/denom*100;
