@@ -663,7 +663,7 @@ function applyRoute(r){
   if(r.view==="etf")state.etf=r.etf;
   if(r.view==="stock"){state.stock=r.stock||null;state.stockTab=r.stockTab==="fund"?"fund":"flow"}
 }
-var VIEW_TITLES={home:"主動式 ETF 持股追蹤｜00981A・00991A・00982A・00985A",weight:"權重變化｜主動式 ETF 持股追蹤",options:"選擇權｜主動式 ETF 持股追蹤",warrant:"權證通報｜主動式 ETF 持股追蹤",rotation:"輪動圖｜主動式 ETF 持股追蹤",trust:"投信買賣超｜主動式 ETF 持股追蹤",scan:"每日選股｜主動式 ETF 持股追蹤"};
+var VIEW_TITLES={home:"主動式 ETF 持股追蹤｜00981A・00991A・00982A・00985A",weight:"資金流向百分點｜主動式 ETF 持股追蹤",options:"選擇權｜主動式 ETF 持股追蹤",warrant:"權證通報｜主動式 ETF 持股追蹤",rotation:"輪動圖｜主動式 ETF 持股追蹤",trust:"投信買賣超｜主動式 ETF 持股追蹤",scan:"每日選股｜主動式 ETF 持股追蹤"};
 function syncRoute(replace){
   if(state.view==="etf")document.title=state.etf+"｜主動式 ETF 持股追蹤";
   else if(state.view==="stock"){if(!state.stock)document.title="個股查詢｜主動式 ETF 持股追蹤"}
@@ -716,7 +716,7 @@ document.getElementById("foot").innerHTML =
  "資料來源：統一投信、復華投信、群益投信、野村投信每日官方持股揭露（00981A 統一 ezmoney、00991A 復華官網 API、00982A 群益官網 API、00985A 野村 GetFundAssets；GitHub Actions 平日 19:45 抓當日揭露更新，15:10 與盤中不覆蓋持股、保留前一揭露並標日期；抓不到時保留前值並標未取得、不以 0 呈現），股價與成交量為證交所／櫃買中心每日行情。"+
  "投信只公布持股股數、不公布成交價，頁面上的買賣金額與「推估買入均價」是以持股股數變化 × 當日成交均價（VWAP）推估，"+
  "00981A、00991A、00982A 已排除申購／贖回造成的單位數等比例變化；00985A 的歷史變化取自公開申購買回清單快照整理，單位數變化造成的等比例增減未完全排除，均價與金額的推估誤差會比另外三檔大。以上皆非投信公布的真實成本，僅供參考，不構成投資建議。<br>"+
- "績效區塊的規模、淨值取各檔最新揭露，市價、單日、近一週與今年以來報酬隨 19:45 更新（日期見總覽績效區塊）。持股、買賣動作與資金流向隨揭露更新；四檔合計、週變動、共同買進／賣出與權重變化圖為全市場市值權重變化（佔大盤比重，全上市+上櫃普通股），盤中每60秒以發行股數×鉅亨盤中價估算。<br>"+
+ "績效區塊的規模、淨值取各檔最新揭露，市價、單日、近一週與今年以來報酬隨 19:45 更新（日期見總覽績效區塊）。持股、買賣動作與資金流向隨揭露更新；四檔合計、週變動、共同買進／賣出與權重變化圖為資金流向百分點（AI 供應鏈成分股成交值占比 vs 近20日平均，基準證交所/櫃買盤後成交值），盤中每30秒以鉅亨成交值估算。<br>"+
  "00981A、00991A 已回補自 2026-06-26 起、00985A 自 2026-05-19 起的持股歷史計算均價（均價＝歷史窗口內買進張數 × 當日成交均價的加權平均）；00982A 歷史持股回補起算日（均價基準日）為 2026-07-03，均價以 2026-07-03 為基準推估，之後每日加碼以當日推估成交價（VWAP）併入加權平均、減碼不改變均價。這是以 2026-07-03 為基準日的推估均價，非經理人真實成本。本頁 2026-12-23 19:45 完整版快照：風度圖、月K、輪動圖（32 群，收盤正式值 finalDate 2026-12-23、公開版靜態快照、非盤中即時）、個股 RS（輪動成分股至 2026-12-23、其餘快照個股至 2026-12-21 並於個股頁標明）、六策略掃描、選擇權（vol 貴不貴資料日期 2026-12-23）、四檔 ETF 持股揭露與投信買賣超皆至 2026-12-23 收盤；權證通報 2026-12-23 已掃完 598／598 檔候選、異常 0 則（只掃上市權證，上櫃未涵蓋，涵蓋說明見權證通報頁）；融資／借券總量至 2026-12-22 盤後（落後揭露日，圖表標明實際日期；上櫃融資金額與個股明細至 2026-12-21，頁面已標明）。<br>"+
  "投信買賣超：整體淨買賣金額為證交所三大法人買賣金額統計表與櫃買中心三大法人買賣金額彙總表之投信合計（上市＋上櫃），已回補近 60 個交易日（2026-09-24 起），投信資料至 2026-12-23（上市＋上櫃個股明細皆已公布並納入單日與近 5／10／20／60 日榜單；上櫃投信 summary 來源曾回 HTTP 525，明細已補齊）；個股買賣超張數為兩市場三大法人買賣超日報之投信欄，期間推估金額＝每日買賣超張數 × 當日成交均價加總，期間推估買入／賣出均價＝期間內逐日買超／賣超張數 × 當日成交均價（VWAP）的加權平均（以成交均價推估，非投信真實成交價），占成交量比例＝期間買賣超張數 ÷ 期間成交量，買超／賣超預設各列前 50 名、榜單下方可展開看第 51–100 名（上市＋上櫃合併、僅列個股、不含 ETF），可依推估金額（預設）或超張數排序，單日榜可切換近 5 個交易日；族群性分析固定依推估金額取買超／賣超前 50，按公司主要業務與市場題材歸入族群（跨領域公司取主要族群，如台達電歸電源與重電、智邦歸網通；未歸類者列「其他」），族群占比以金額前 50 合計為分母，金額為期間推估淨額。<br>"+
  "融資增減與借券賣出餘額：上市取自證交所融資融券餘額與信用額度總量管制餘額表、上櫃取自櫃買中心上櫃股票融資融券餘額與融券借券賣出餘額，皆為資料日期盤後餘額與較前一交易日增減（借券賣出以股數÷1,000 換算為張）；上櫃融資金額取自櫃買中心上櫃股票融資融券餘額表下方總結「融資金（仟元）」，換算為億元呈現。融資／借券總量資料至 2026-12-22 盤後（上市融資 4,243.3 億為 2026-12-22 盤後餘額；上櫃融資金額 1,315.0 億與個股明細至 2026-12-21，頁面已標明實際日期）。走勢圖為近 3 月逐日盤後餘額（黃線上市融資金額／借券賣出合計、藍線上櫃融資金額、紅綠柱為單日增減），可切近 1 月／近 3 月，游標移到圖上看該日明細。"+"市場行情風度指標：以櫃買指數（主）與加權指數（輔）的日收盤（證交所／櫃買中心行情）計算 20 日均線與 MACD(12,26,9) 柱狀體（DIF－DEA），依指數相對 20MA 的位置與柱狀體較前一交易日的增減判定強風／亂流／陣風／無風；風力分數（0–100）依指數距 20MA 通道的距離換算（指數在 20MA 上為 50 分、每偏離 1% 加減 8.5 分、0–100 封頂；通道為 20MA ±2%，指數在通道上緣外為強風循環、下緣外為無風循環、通道內為循環交界），僅供參考，不構成投資建議。<br>"+
@@ -1834,45 +1834,39 @@ function bindOptions(){
 
 function optionsView(){app.innerHTML=optionsSection();bindOptions()}
 
-/* 全市場市值權重變化（佔大盤比重）：全上市+上櫃普通股。
-   權重＝個股市值（發行股數×股價）÷全市場總市值×100%，
-   pp＝現價權重－前一交易日收盤權重。股數基準 data/MKTW.json
-   （證交所/櫃買官方，出表日期標明）；盤中前端每60秒抓鉅亨報價重算，
-   抓不到時顯示 MKTW 後端快照 rows 並標其報價時間。 */
+/* 資金流向百分點（成交值占比變化）：AI 供應鏈子產業成分股聯集。
+   pp＝今日成交值占比－近20個交易日平均成交值占比；
+   占比＝個股成交值÷上市+櫃買總成交值（不含ETF）×100%。
+   基準 data/FLOW.json（證交所/櫃買盤後成交值，19:45滾動）；
+   盤中前端每30秒抓鉅亨個股與指數成交值估算，抓不到顯示基準日快照。 */
 var WCHG_LIVE=null;
 function fmtPP(v){
-  var a=Math.abs(v),d=a>=0.1?2:(a>=0.01?3:4);
-  return signed(v,d)+'pp';
+  return signed(v,2)+'pp';
 }
 function wchgRows(){
   if(WCHG_LIVE&&WCHG_LIVE.rows)return WCHG_LIVE;
-  if(typeof MKTW!=="undefined"&&MKTW&&MKTW.rows&&MKTW.rows.length){
-    return {rows:MKTW.rows,snapshot:true,quoteTime:MKTW.quoteTime,
-            quoteDate:MKTW.quoteDate};
+  if(typeof FLOW!=="undefined"&&FLOW&&FLOW.rows&&FLOW.rows.length){
+    return {rows:FLOW.rows,snapshot:true,quoteDate:FLOW.baseDate};
   }
   return null;
 }
 function weightChgSection(){
   var info=wchgRows();
-  var h='<h2>全市場市值權重變化（佔大盤比重）</h2>';
-  if(!info||typeof MKTW==="undefined"||!MKTW){
+  var h='<h2>資金流向百分點（成交值占比變化）</h2>';
+  if(!info||typeof FLOW==="undefined"||!FLOW){
     h+='<div class="sub">載入中…</div><div id="wchgBox"></div>';
     return h;
   }
-  var qt=info.quoteTime||"",qd=qt.slice(0,10),qh=qt.slice(11,16);
   var when=info.live
-    ? '盤中估算（價格 '+qd+' '+qh+' 鉅亨延遲約'+info.delaySec+'秒，每60秒更新）'
-    : '報價 '+qd+' '+qh+'（鉅亨，後端快照）';
-  var label=when+'：全上市+上櫃普通股共 '+fmt(MKTW.included,0)+' 檔，'
-    +'權重＝個股市值（發行股數×股價）÷全市場總市值×100%，'
-    +'pp＝現價權重－前一交易日收盤權重，右欄為當日漲跌%。'
-    +'發行股數基準日 '+MKTW.sharesDate+'（證交所/櫃買官方公司基本資料），'
-    +'全市場總市值約 '+fmt(MKTW.totalMktCap,0)+' 億。';
-  if(MKTW.noTrade)label+='今日未成交 '+MKTW.noTrade+' 檔以昨收計（漲跌%顯示—）。';
-  if(MKTW.excluded&&MKTW.excluded.length){
-    label+='排除 '+MKTW.excluded.length+' 檔（股數/報價未取得）：'
-      +MKTW.excluded.map(function(e){return e.code+' '+e.name}).join('、')+'。';
-  }
+    ? '盤中估算（成交值 '+info.quoteTime.slice(0,10)+' '+info.quoteTime.slice(11,16)
+      +' 鉅亨延遲約'+info.delaySec+'秒，每30秒更新）'
+    : info.quoteDate+' 收盤';
+  var label=when+'：AI 供應鏈子產業成分股聯集共 '+fmt(FLOW.included,0)+' 檔'
+    +'（輪動圖32群去重，一檔多群列主要族群），'
+    +'pp＝今日成交值占比－近20個交易日平均成交值占比，'
+    +'占比＝個股成交值÷上市+櫃買總成交值（不含ETF）×100%，右欄為當日漲跌%。'
+    +'基準期間 '+FLOW.baseDays[0]+'～'+FLOW.baseDays[1]
+    +'（證交所/櫃買盤後成交值，19:45滾動）。';
   h+='<div class="sub">'+label+'</div><div class="wchg" id="wchgBox">';
   var rows=info.rows.slice().sort(function(a,b){return b.pp-a.pp});
   var max=Math.max.apply(null,rows.map(function(r){return Math.abs(r.pp)}).concat([0.01]));
@@ -1881,7 +1875,7 @@ function weightChgSection(){
     var bar=r.pp>=0?'<i class="pos" style="width:'+w+'%"></i>':'<i class="neg" style="width:'+w+'%"></i>';
     var chg=r.chg==null?'—':signed(r.chg,1)+'%';
     return '<div class="wchg-row" data-stock="'+r.code+'" role="button" tabindex="0" aria-label="'+esc(r.name)+' 個股頁">'
-      +'<div class="wchg-name"><b>'+esc(r.name)+'</b> <span class="dim num">'+r.code+(r.sector?' '+esc(r.sector):'')+' 權重'+fmt(r.weight,2)+'%</span></div>'
+      +'<div class="wchg-name"><b>'+esc(r.name)+'</b> <span class="dim num">'+r.code+' '+esc(r.group)+'</span></div>'
       +'<div class="wchg-bar">'+bar+'</div>'
       +'<div class="wchg-pp num '+cls(r.pp)+'">'+fmtPP(r.pp)+'</div>'
       +'<div class="wchg-chg num '+cls(r.chg)+'">'+chg+'</div></div>';
@@ -1896,7 +1890,7 @@ function weightChgSection(){
     h+=bottom.map(row).join("");
   }
   h+='</div>';
-  h+=plain("紅條向右＝佔大盤比重增加、綠條向左＝減少，右欄為 pp 變化與該股當日漲跌%（紅漲綠跌）。權重變化只反映股價相對全市場的漲跌（發行股數用官方基準、盤中不變），不是任何基金的買賣。點任一檔進個股頁。");
+  h+=plain("紅條向右＝這檔今天占全市場成交值的比重比近20日平均高（資金流入），綠條向左＝比重變低（資金流出），右欄為 pp 變化與該股當日漲跌%（紅漲綠跌）。占比變高不代表股價上漲，只代表今天的成交熱度相對過去20日集中到這檔。點任一檔進個股頁。");
   return h;
 }
 
@@ -1917,7 +1911,7 @@ function home(){
   h+=plain("今年 00985A 以 +31.72% 領先大盤（+28.68%）3.04 個百分點，其餘三檔落後大盤：00981A +18.30%（落後 10.38 個百分點）、00982A +16.37%（落後 12.32 個百分點）、00991A +3.61%（落後 25.07 個百分點）。12/23 加權指數大跌 -3.61%，四檔市價單日全跌 5.2%~7.3%（00991A -7.25% 最弱、00982A -5.49% 最抗跌），近一週四檔全跌 1.5%~7.7%（00991A -7.74% 最弱）。折溢價以 12/23 揭露淨值計：00981A 折價 0.69%、00991A 折價 0.58%、00985A 折價 0.19%；00982A 淨值未取得（來源 capitalfund 回 HTTP 503），折溢價無法計算。");
   h+='<h2>主動式 ETF 今日資金流向</h2><div class="sub">'+DATA.date+' 四檔合計淨買賣 <b class="num '+cls(DATA.totalNet)+'">'+signed(DATA.totalNet,2)+' 億</b>（揭露日：'+["00981A","00991A","00982A","00985A"].map(function(e){return e+" "+DATA.etfs[e].summary.date}).join("、")+'）。加權指數收 <b class="num">'+fmt(idx.close,2)+'</b>，<span class="num '+cls(idx.change)+'">'+signed(idx.change,2)+'（'+signed(idx.pct,2)+'%）</span>。</div>';
   h+='<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr))">'+DATA.flows.map(flowCard).join("")+"</div>";
-  h+='<h2>全市場市值權重變化（佔大盤比重）</h2><div class="sub">已移到上方「權重變化」頁籤：全上市+上櫃普通股，盤中每60秒以發行股數×鉅亨盤中價估算，紅條比重增加、綠條減少。</div><button class="trustexpand" data-goweight="1">看權重變化圖 →</button>';
+  h+='<h2>資金流向百分點（成交值占比變化）</h2><div class="sub">已移到上方「權重變化」頁籤：AI 供應鏈成分股今日成交值占比與近20日平均相比，盤中每30秒以鉅亨成交值估算，紅條資金流入、綠條流出。</div><button class="trustexpand" data-goweight="1">看權重變化圖 →</button>';
   h+=plain("紅色是經理人淨買進、綠色是淨賣出。12/23 加權指數收 37,271.13（-3.61%）。四檔 12/23 揭露合計淨賣出 0.79 億：00981A 淨賣出 1.22 億（減碼智邦 80 張、清倉金居 354 張，新建倉全新 200 張、加碼智易 100 張）；00991A 淨賣出 1.97 億（減碼南電 600 張、加碼力旺 20 張）；00982A 淨買進 1.52 億（加碼楠梓電 1,300 張、減碼精測 23 張；基金規模與淨值未取得）；00985A 淨買進 0.89 億（加碼遠東新 2,425 張、景碩 398 張、智邦 114 張、世芯-KY 23 張，減碼藥華藥 144 張、文曄 957 張）。若連續多日淨賣出，通常是降部位或應付贖回；單日動作也可能只是申購贖回的調節，搭配近 20 日累計一起看。");
   var all=DATA.scopes.ALL.slice();
   var buys=all.filter(function(i){return i.deltaLots>0}).sort(function(a,b){return b.amount-a.amount}).slice(0,5);
@@ -3799,7 +3793,7 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
 
 /* GitHub Pages 資料載入：讀 data/*.json 覆蓋內嵌快照；失敗保留快照。盤中每5分鐘重抓。 */
 (function(){
- var FILES=["FUND","DATA","PERF","WIND","MARGIN","MARGINHIST","MONTHK","TRUSTP","OPTDATA","OPTEXTRA","OPTFUT","TRUSTD","ETFFLOW","ALLS","FUNDX","SCAN","MSCAN","S333SCAN","S333SCAN90","S318SCAN","S715SCAN","S118SCAN","ROTDATA","STOCKRS","WARRANT","MKTW"];
+ var FILES=["FUND","DATA","PERF","WIND","MARGIN","MARGINHIST","MONTHK","TRUSTP","OPTDATA","OPTEXTRA","OPTFUT","TRUSTD","ETFFLOW","ALLS","FUNDX","SCAN","MSCAN","S333SCAN","S333SCAN90","S318SCAN","S715SCAN","S118SCAN","ROTDATA","STOCKRS","WARRANT","FLOW"];
  function enrich(name,obj){
    if(name==="S715SCAN"&&obj&&obj.days)obj.days.forEach(function(d){if(d.items&&d.items.length&&Array.isArray(d.items[0]))d.items=d.items.map(function(a){return{code:a[0],name:a[1],market:a[2],industry:a[3],close:a[4],changePct:a[5],volumeLots:a[6],revYoys:a[7],opLatest:a[8]}});});
    if(name==="S118SCAN"&&obj&&obj.days)obj.days.forEach(function(d){if(d.items&&d.items.length&&Array.isArray(d.items[0]))d.items=d.items.map(function(a){return{code:a[0],name:a[1],market:a[2],industry:a[3],close:a[4],changePct:a[5],volumeLots:a[6],capitalYi:a[7],revMonth:a[8],revenueYi:a[9],priorHighYi:a[10],exceedPct:a[11]}});});
@@ -3923,10 +3917,10 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
 </script>
 
 <script>
-/* 全市場市值權重盤中估算：每60秒抓鉅亨報價（全上市櫃約2000檔分批100），
-   發行股數×盤中價重算市值權重，pp vs 前一交易日收盤權重（昨收計）。
-   今日未成交以昨收計。非盤中/報價過舊/覆蓋不足：清除 live，
-   改顯示 MKTW 後端快照並標其報價時間。 */
+/* 資金流向百分點盤中估算：每30秒抓鉅亨成交值（成分股約214檔分批100＋上市櫃指數），
+   今日占比＝個股成交值÷(上市+櫃買指數成交值×不含ETF比例)，
+   pp＝今日占比－近20日平均占比（FLOW.rows.avg20）。
+   非盤中/報價過舊/覆蓋不足：清除 live，顯示 FLOW 基準日收盤快照。 */
 (function(){
  function tpeNow(){
    var p=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Taipei",weekday:"short",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(new Date());
@@ -3942,45 +3936,42 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
  var running=false;
  function tick(){
    var now=tpeNow();
-   if(typeof MKTW==="undefined"||!MKTW||!MKTW.stocks||running)return;
-   if(!now.weekday||now.mins<9*60||now.mins>13*60+35){
+   if(typeof FLOW==="undefined"||!FLOW||!FLOW.rows||running)return;
+   if(!now.weekday||now.mins<9*60||now.mins>13*60+35||now.date<=FLOW.baseDate){
      if(WCHG_LIVE){WCHG_LIVE=null;if(state.view==="weight"){var y=window.scrollY;render();window.scrollTo(0,y)}}
      return;
    }
    running=true;
-   var stocks=MKTW.stocks,batches=[];
+   var stocks=FLOW.rows,batches=[];
    for(var i=0;i<stocks.length;i+=100)batches.push(stocks.slice(i,i+100));
-   Promise.all(batches.map(function(b){
-     var url="https://ws.api.cnyes.com/ws/api/v1/quote/quotes/"+b.map(function(s){return "TWS:"+s[0]+":STOCK"}).join(",");
+   var jobs=batches.map(function(b){
+     var url="https://ws.api.cnyes.com/ws/api/v1/quote/quotes/"+b.map(function(s){return "TWS:"+s.code+":STOCK"}).join(",");
      return fetch(url,{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).catch(function(){return null});
-   })).then(function(results){
+   });
+   jobs.push(fetch("https://ws.api.cnyes.com/ws/api/v1/quote/quotes/TWS:TSE01:INDEX,TWS:OTC01:INDEX",{cache:"no-store"})
+     .then(function(r){return r.ok?r.json():null}).catch(function(){return null}));
+   Promise.all(jobs).then(function(results){
      running=false;
-     var q={},newest=0;
+     var q={},newest=0,idxAmt=0;
      results.forEach(function(d){if(d&&d.data)d.data.forEach(function(x){
-       var sym=x["0"]||"",code=sym.split(":")[1];
-       if(code&&(x["6"]||x["21"])){
-         q[code]={price:x["6"]?+x["6"]:+x["21"],prev:+x["21"]||null,
-                  chg:x["6"]?(x["56"]!=null?+x["56"]:null):null,
-                  ts:x["200007"]||0};
+       var sym=x["0"]||"";
+       if(sym.indexOf("INDEX")>=0){idxAmt+=+x["200067"]||0;return}
+       var code=sym.split(":")[1];
+       if(code&&x["200067"]!=null){
+         q[code]={amt:+x["200067"],chg:x["56"]!=null?+x["56"]:null,ts:x["200007"]||0};
          if(x["200007"]>newest)newest=x["200007"];
        }
      })});
-     if(!newest||Object.keys(q).length<stocks.length*0.8)return;
+     if(!newest||!idxAmt||Object.keys(q).length<stocks.length*0.8)return;
      var ageSec=Math.floor(Date.now()/1000)-newest;
      if(ageSec>900)return;
      var qtime=fmtTPE(newest);
      if(qtime.slice(0,10)!==now.date)return;
-     var tot=0,totPrev=0,usable=[];
-     stocks.forEach(function(s){
-       var qq=q[s[0]];if(!qq||!qq.prev||!s[4])return;
-       usable.push([s,qq]);tot+=s[4]*qq.price;totPrev+=s[4]*qq.prev;
-     });
-     if(!tot||!totPrev||usable.length<stocks.length*0.8)return;
-     var rows=usable.map(function(pair){
-       var s=pair[0],qq=pair[1];
-       var w=s[4]*qq.price/tot*100,wp=s[4]*qq.prev/totPrev*100;
-       return {code:s[0],name:s[1],sector:s[3],weight:w,prevWeight:wp,
-               pp:w-wp,chg:qq.chg!=null?qq.chg:(qq.price===qq.prev?null:(qq.price/qq.prev-1)*100)};
+     var denom=idxAmt*(FLOW.denomRatio||1);
+     var rows=stocks.filter(function(s){return q[s.code]}).map(function(s){
+       var share=q[s.code].amt/denom*100;
+       return {code:s.code,name:s.name,group:s.group,share:share,
+               pp:share-s.avg20,chg:q[s.code].chg};
      });
      WCHG_LIVE={live:true,rows:rows,quoteTime:qtime,
                 delaySec:Math.max(0,ageSec)};
@@ -3989,7 +3980,7 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
  }
  window.__wchgTick=tick;
  tick();
- setInterval(tick,60000);
+ setInterval(tick,30000);
 })();
 </script>
 <script>

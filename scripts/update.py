@@ -326,12 +326,12 @@ def main():
             print(f"ETF update failed, keep previous holdings: {e}")
             etf_info = {"error": str(e)[:200]}
         try:
-            import mktw_update
-            mktw_results = mktw_update.main(now)
+            import flow_update
+            flow_results = flow_update.main(now)
             etf_info = etf_info or {}
-            etf_info["mktw"] = mktw_results
+            etf_info["flow"] = flow_results
         except Exception as e:
-            print(f"MKTW update failed, keep previous: {e}")
+            print(f"FLOW update failed, keep previous: {e}")
 
     manifest = load("manifest.json")
     manifest["updatedAt"] = now.strftime("%Y-%m-%dT%H:%M:%S+08:00")
@@ -341,14 +341,14 @@ def main():
     manifest["delayNote"] = delay_note
     manifest["autoUpdated"] = ["輪動圖(ROTDATA)", "個股RS(STOCKRS,成分股)", "風度(WIND)",
                                "四檔ETF持股/資金流向(19:45揭露)",
-                               "全市場市值權重變化MKTW(19:45股數基準/盤中前端每60秒)",
+                               "資金流向百分點FLOW(19:45成交值基準/盤中前端每30秒)",
                                "個股目錄收盤ALLS(19:45)"]
     manifest["snapshot"] = ["選擇權", "權證通報", "投信", "每日選股六策略", "融資借券", "個股基本面"]
     manifest["note"] = ("輪動圖/個股RS/風度由 GitHub Actions 自動更新（盤中每5分鐘、15:10、19:45），"
                         f"報價來源 {source}，{delay_note}，報價時間 {rot['intraday']['quoteTime']}。"
                         "四檔 ETF 持股於 19:45 抓各投信官網揭露更新（15:10/盤中不覆蓋，保留前一揭露並標日期）；"
-                        "權重變化圖為全市場市值權重變化（佔大盤比重，全上市+上櫃普通股，股數基準證交所/櫃買官方），"
-                        "盤中前端每60秒以發行股數×鉅亨盤中價估算、19:45 滾動股數與收盤基準。其餘頁籤為快照並標日期，逐步補齊自動化。")
+                        "權重變化圖為資金流向百分點（AI供應鏈成分股成交值占比 vs 近20日平均，基準證交所/櫃買盤後成交值），"
+                        "盤中前端每30秒以鉅亨成交值估算、19:45 滾動基準。其餘頁籤為快照並標日期，逐步補齊自動化。")
     if etf_info:
         manifest["etf"] = etf_info
         if etf_info.get("dates"):
@@ -359,11 +359,12 @@ def main():
     for name in ["ROTDATA", "STOCKRS", "WIND"]:
         manifest["files"][name] = {"file": f"data/{name}.json", "date": qdate, "source": source}
     try:
-        mktw = load("MKTW.json")
-        manifest["files"]["MKTW"] = {
-            "file": "data/MKTW.json", "date": mktw.get("quoteDate"),
-            "source": "股數證交所/櫃買官方（基準日" + str(mktw.get("sharesDate"))
-                      + "）；報價鉅亨 cnyes，盤中前端每60秒重算"}
+        flow = load("FLOW.json")
+        manifest["files"]["FLOW"] = {
+            "file": "data/FLOW.json", "date": flow.get("baseDate"),
+            "source": "成交值證交所/櫃買盤後（基準期間" + "~".join(flow.get("baseDays") or [])
+                      + "）；盤中鉅亨 cnyes 成交值，前端每30秒重算"}
+        manifest["files"].pop("MKTW", None)
     except Exception:
         pass
     save("manifest.json", manifest)
