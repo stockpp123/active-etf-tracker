@@ -1576,7 +1576,7 @@ function marginSection(){
      rows.map(function(r){return '<div class="kv"><span>'+r[0]+'</span>'+r[1]+'</div>'}).join("")+"</div>";
   }
   var lendTot=m.twseLend+m.otcLend,lendTotChg=m.twseLendChg+m.otcLendChg;
-  var h='<h2>融資增減・借券賣出餘額</h2><div class="sub">資料截至 <b class="num">'+m.date+'</b> 盤後（證交所／櫃買中心信用交易與借券賣出餘額；上櫃融資金額至 '+(m.otcAmtDate||m.date)+'、個股明細至 '+(m.stocksDate||m.date)+'；融資／借券為最新可得日期 2026-12-21，12/23 提早版尚未更新當日，19:45 完整版更新）。融資是散戶借錢買股的餘額，借券賣出多為外資與法人借股票來賣的餘額，兩者一增一減看籌碼往哪邊倒。</div>';
+  var h='<h2>融資增減・借券賣出餘額</h2><div class="sub">資料截至 <b class="num">'+m.date+'</b> 盤後（證交所／櫃買中心信用交易與借券賣出餘額；上櫃融資金額至 '+(m.otcAmtDate||m.date)+'、個股明細至 '+(m.stocksDate||m.date)+'；融資／借券官方約當日 21:00 後才公布齊全，19:45 版可能落後一交易日，以上方日期為準）。融資是散戶借錢買股的餘額，借券賣出多為外資與法人借股票來賣的餘額，兩者一增一減看籌碼往哪邊倒。</div>';
   h+='<div class="grid">'+
    card("上市融資餘額",fmt(m.twseMarginAmt,1)+" 億",
      '單日 <span class="num '+cls(m.twseMarginAmtChg)+'">'+signed(m.twseMarginAmtChg,1)+' 億</span>',
