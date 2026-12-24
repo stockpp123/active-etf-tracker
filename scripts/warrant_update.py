@@ -453,8 +453,14 @@ def main(now=None, force=False, target_date=None):
                     "rate_limited": abort.is_set()}
 
         alerts.sort(key=lambda a: (-a[8], -a[13]))
-        days[iso] = {"date": iso, "scanned": scanned, "total": total,
-                     "coverage": coverage, "alerts": alerts}
+        entry = {"date": iso, "scanned": scanned, "total": total,
+                 "coverage": coverage, "alerts": alerts}
+        if target_date and day < now.date():
+            # 回補舊日期（取代先前分點未更新時的假 0 則），頁面 coverage 明標
+            entry["backfilled"] = now.date().isoformat()
+            entry["coverage"] = (coverage + f"（{entry['backfilled']} 回補掃描，"
+                                 "取代原假 0 則）")
+        days[iso] = entry
         saved["days"] = [days[k] for k in sorted(days, reverse=True)][:KEEP_DAYS]
         saved["pending"] = None
         save("WARRANT.json", saved)

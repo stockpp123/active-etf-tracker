@@ -514,6 +514,39 @@ def rebuild(state):
     return trustp, trustd
 
 
+def sync_alls(state):
+    """把 ALLS.trust/vol 重建對齊 TRUSTD 近60日日期（個股頁投信圖）。
+
+    ALLS.trust[code]=[[日期序號,lots,推估金額萬元]]，序號對應 TRUSTD.dates；
+    先前 ALLS 未隨投信管線滾動，序號停在舊窗口（圖停在前一日且整體錯位）。
+    vol 以 volAnchor 期間量更新（無錨點者保留原值）。回傳是否有寫入。
+    """
+    alls = load("ALLS.json")
+    if not alls:
+        return False
+    dates60 = state["dates"][-60:]
+    idx = {d: i for i, d in enumerate(dates60)}
+    trust = {}
+    for code, rows in state["daily"].items():
+        picked = [[idx[d], lots, amt] for d, lots, amt in rows if d in idx]
+        if picked:
+            trust[code] = sorted(picked)
+    vol = dict(alls.get("vol") or {})
+    for code, anchor in state["volAnchor"].items():
+        if len(anchor) == 5:
+            vol[code] = [round(float(x)) for x in anchor]
+    if (alls.get("trust") == trust and alls.get("vol") == vol
+            and alls.get("trustDate") == state["date"]):
+        return False
+    alls["trust"] = trust
+    alls["vol"] = vol
+    alls["trustDate"] = state["date"]
+    save("ALLS.json", alls)
+    print(f"ALLS trust synced to {state['date']} codes={len(trust)} "
+          f"window={dates60[0]}..{dates60[-1]}")
+    return True
+
+
 # ---------- 主流程 ----------
 
 def main(now=None):
@@ -548,12 +581,14 @@ def main(now=None):
     if not info["fetched"]:
         if bootstrapped:
             save("TRUSTSTATE.json", state)
+        info["allsSynced"] = sync_alls(state)
         print(f"TRUST up to date {state['date']}, keep previous TRUSTP/TRUSTD")
         return info
     trustp, trustd = rebuild(state)
     save("TRUSTSTATE.json", state)
     save("TRUSTP.json", trustp)
     save("TRUSTD.json", trustd)
+    info["allsSynced"] = sync_alls(state)
     top = trustp["periods"]["1"]
     info["net"] = top["net"]
     info["topBuys"] = [[e["code"], e["name"], e["amt"]] for e in top["buys"][:5]]
