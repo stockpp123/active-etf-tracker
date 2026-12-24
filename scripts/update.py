@@ -325,6 +325,18 @@ def main():
         except Exception as e:
             print(f"ETF update failed, keep previous holdings: {e}")
             etf_info = {"error": str(e)[:200]}
+        try:
+            import allw_update
+            allw_results = allw_update.main(now)
+            allw = load("ALLW.json")
+            etf_info = etf_info or {}
+            etf_info["allw"] = {
+                "date": allw.get("date"), "prevDate": allw.get("prevDate"),
+                "included": [x["code"] for x in allw.get("included", [])],
+                "missing": [x["code"] for x in allw.get("missing", [])],
+                "fetch": allw_results}
+        except Exception as e:
+            print(f"ALLW update failed, keep previous: {e}")
 
     manifest = load("manifest.json")
     manifest["updatedAt"] = now.strftime("%Y-%m-%dT%H:%M:%S+08:00")
@@ -333,12 +345,15 @@ def main():
     manifest["quoteTime"] = rot["intraday"]["quoteTime"]
     manifest["delayNote"] = delay_note
     manifest["autoUpdated"] = ["輪動圖(ROTDATA)", "個股RS(STOCKRS,成分股)", "風度(WIND)",
-                               "四檔ETF持股/資金流向/權重變化(19:45揭露)"]
+                               "四檔ETF持股/資金流向(19:45揭露)",
+                               "全部台股主動式ETF權重變化ALLW(19:45揭露)",
+                               "個股目錄收盤ALLS(19:45)"]
     manifest["snapshot"] = ["選擇權", "權證通報", "投信", "每日選股六策略", "融資借券", "個股基本面"]
     manifest["note"] = ("輪動圖/個股RS/風度由 GitHub Actions 自動更新（盤中每5分鐘、15:10、19:45），"
                         f"報價來源 {source}，{delay_note}，報價時間 {rot['intraday']['quoteTime']}。"
                         "四檔 ETF 持股於 19:45 抓各投信官網揭露更新（15:10/盤中不覆蓋，保留前一揭露並標日期）；"
-                        "權重變化圖盤中以揭露股數×鉅亨盤中價估算。其餘頁籤為快照並標日期，逐步補齊自動化。")
+                        "權重變化圖為全部台股主動式 ETF 合計（27 檔，海外型/債券型排除，抓不到者頁面列名），"
+                        "盤中以揭露股數×鉅亨盤中價估算、19:45 抓揭露更新。其餘頁籤為快照並標日期，逐步補齊自動化。")
     if etf_info:
         manifest["etf"] = etf_info
         if etf_info.get("dates"):

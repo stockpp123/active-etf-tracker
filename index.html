@@ -1848,25 +1848,40 @@ function wchgSectorMap(){
 }
 function wchgRows(){
   if(WCHG_LIVE&&WCHG_LIVE.rows)return WCHG_LIVE;
+  if(typeof ALLW!=="undefined"&&ALLW&&ALLW.rows&&ALLW.rows.length){
+    return {rows:ALLW.rows,formal:true,all:true,date:ALLW.date,prevDate:ALLW.prevDate};
+  }
   if(typeof WEIGHTCHG!=="undefined"&&WEIGHTCHG&&WEIGHTCHG.rows&&WEIGHTCHG.rows.length){
     return {rows:WEIGHTCHG.rows,formal:true,date:WEIGHTCHG.date,prevDates:WEIGHTCHG.prevDates};
   }
   return null;
 }
+function allwScopeText(){
+  if(typeof ALLW==="undefined"||!ALLW||!ALLW.included)return "";
+  var inc=ALLW.included,miss=ALLW.missing||[];
+  var t="範圍：台股主動式 ETF 共 "+(inc.length+miss.length)+" 檔（海外型/債券型排除），已納入 "+inc.length+" 檔、合計規模約 "+fmt(ALLW.totalAum,0)+" 億；合計權重＝各 ETF 持股權重直接加總（pp）。揭露日 "+ALLW.date+" vs 前一揭露 "+(ALLW.prevDate||"—")+"。";
+  t+="納入："+inc.map(function(e){return e.code+" "+e.name.replace(/^主動/,"")}).join("、")+"。";
+  if(miss.length)t+="未取得（官網抓不到、未計入）："+miss.map(function(m){return m.code+" "+m.name.replace(/^主動/,"")}).join("、")+"。";
+  return t;
+}
 function weightChgSection(){
   var info=wchgRows();
+  var all=(typeof ALLW!=="undefined"&&ALLW&&ALLW.included&&ALLW.included.length);
   var dates=["00981A","00991A","00982A","00985A"].map(function(e){return e+" "+DATA.etfs[e].summary.date}).join("、");
-  var h='<h2>四檔合計持股權重變化</h2>';
+  var h='<h2>'+(all?'全部台股主動式 ETF 合計持股權重變化':'四檔合計持股權重變化')+'</h2>';
   if(!info){
-    h+='<div class="sub">盤中估算載入中…（股數為最新揭露：'+dates+'；權重＝四檔各自權重加總）</div><div id="wchgBox"></div>';
+    h+='<div class="sub">盤中估算載入中…（股數為最新揭露）</div><div id="wchgBox"></div>';
     return h;
   }
   var label;
   if(info.live){
-    label='盤中估算（股數為 '+DATA.date+' 揭露，價格 '+info.quoteTime.slice(11,16)+' 鉅亨延遲約'+info.delaySec+'秒，每30秒更新）：pp＝盤中估算權重 vs '+DATA.date+' 收盤權重，股數盤中不變、非經理人盤中買賣。權重＝四檔各自權重加總。';
+    label='盤中估算（股數為 '+(all?ALLW.date:DATA.date)+' 揭露，價格 '+info.quoteTime.slice(11,16)+' 鉅亨延遲約'+info.delaySec+'秒，每30秒更新）：pp＝盤中估算權重 vs 揭露日收盤權重，股數盤中不變、非經理人盤中買賣。合計權重＝各 ETF 持股權重直接加總。';
+  }else if(info.all){
+    label='揭露正式值：'+info.date+' 揭露 vs 前一揭露 '+(info.prevDate||"")+'，pp＝全部台股主動式 ETF 合計權重變化（各 ETF 權重直接加總），漲跌%為最新交易日。';
   }else{
     label='揭露正式值：'+info.date+' 揭露 vs 前一揭露，pp＝四檔合計權重變化（四檔各自權重加總），漲跌%為揭露日當日。揭露日：'+dates+'。';
   }
+  if(all)label+=' '+allwScopeText();
   h+='<div class="sub">'+label+'</div><div class="wchg" id="wchgBox">';
   var rows=info.rows.slice().sort(function(a,b){return b.pp-a.pp});
   var max=Math.max.apply(null,rows.map(function(r){return Math.abs(r.pp)}).concat([0.01]));
@@ -1890,7 +1905,7 @@ function weightChgSection(){
     h+=bottom.map(row).join("");
   }
   h+='</div>';
-  h+=plain("紅條向右＝四檔合計權重增加、綠條向左＝減少，右欄為 pp 變化與該股漲跌%（紅漲綠跌）。權重變化同時受股價漲跌與經理人加減碼影響：盤中估算只反映股價（股數用最新揭露、盤中不變），揭露正式值才含經理人實際加減碼。點任一檔進個股頁。");
+  h+=plain("紅條向右＝合計權重增加、綠條向左＝減少，右欄為 pp 變化與該股漲跌%（紅漲綠跌）。權重變化同時受股價漲跌與經理人加減碼影響：盤中估算只反映股價（股數用最新揭露、盤中不變），揭露正式值才含經理人實際加減碼。點任一檔進個股頁。");
   return h;
 }
 
@@ -1911,7 +1926,7 @@ function home(){
   h+=plain("今年 00985A 以 +31.72% 領先大盤（+28.68%）3.04 個百分點，其餘三檔落後大盤：00981A +18.30%（落後 10.38 個百分點）、00982A +16.37%（落後 12.32 個百分點）、00991A +3.61%（落後 25.07 個百分點）。12/23 加權指數大跌 -3.61%，四檔市價單日全跌 5.2%~7.3%（00991A -7.25% 最弱、00982A -5.49% 最抗跌），近一週四檔全跌 1.5%~7.7%（00991A -7.74% 最弱）。折溢價以 12/23 揭露淨值計：00981A 折價 0.69%、00991A 折價 0.58%、00985A 折價 0.19%；00982A 淨值未取得（來源 capitalfund 回 HTTP 503），折溢價無法計算。");
   h+='<h2>主動式 ETF 今日資金流向</h2><div class="sub">'+DATA.date+' 四檔合計淨買賣 <b class="num '+cls(DATA.totalNet)+'">'+signed(DATA.totalNet,2)+' 億</b>（揭露日：'+["00981A","00991A","00982A","00985A"].map(function(e){return e+" "+DATA.etfs[e].summary.date}).join("、")+'）。加權指數收 <b class="num">'+fmt(idx.close,2)+'</b>，<span class="num '+cls(idx.change)+'">'+signed(idx.change,2)+'（'+signed(idx.pct,2)+'%）</span>。</div>';
   h+='<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr))">'+DATA.flows.map(flowCard).join("")+"</div>";
-  h+='<h2>四檔合計持股權重變化</h2><div class="sub">已移到上方「權重變化」頁籤：盤中每30秒以揭露股數×鉅亨盤中價估算，紅條加碼、綠條減碼。</div><button class="trustexpand" data-goweight="1">看權重變化圖 →</button>';
+  h+='<h2>全部台股主動式 ETF 合計持股權重變化</h2><div class="sub">已移到上方「權重變化」頁籤：全部台股主動式 ETF 合計，盤中每30秒以揭露股數×鉅亨盤中價估算，紅條加碼、綠條減碼。</div><button class="trustexpand" data-goweight="1">看權重變化圖 →</button>';
   h+=plain("紅色是經理人淨買進、綠色是淨賣出。12/23 加權指數收 37,271.13（-3.61%）。四檔 12/23 揭露合計淨賣出 0.79 億：00981A 淨賣出 1.22 億（減碼智邦 80 張、清倉金居 354 張，新建倉全新 200 張、加碼智易 100 張）；00991A 淨賣出 1.97 億（減碼南電 600 張、加碼力旺 20 張）；00982A 淨買進 1.52 億（加碼楠梓電 1,300 張、減碼精測 23 張；基金規模與淨值未取得）；00985A 淨買進 0.89 億（加碼遠東新 2,425 張、景碩 398 張、智邦 114 張、世芯-KY 23 張，減碼藥華藥 144 張、文曄 957 張）。若連續多日淨賣出，通常是降部位或應付贖回；單日動作也可能只是申購贖回的調節，搭配近 20 日累計一起看。");
   var all=DATA.scopes.ALL.slice();
   var buys=all.filter(function(i){return i.deltaLots>0}).sort(function(a,b){return b.amount-a.amount}).slice(0,5);
@@ -3793,7 +3808,7 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
 
 /* GitHub Pages 資料載入：讀 data/*.json 覆蓋內嵌快照；失敗保留快照。盤中每5分鐘重抓。 */
 (function(){
- var FILES=["FUND","DATA","PERF","WIND","MARGIN","MARGINHIST","MONTHK","TRUSTP","OPTDATA","OPTEXTRA","OPTFUT","TRUSTD","ETFFLOW","ALLS","FUNDX","SCAN","MSCAN","S333SCAN","S333SCAN90","S318SCAN","S715SCAN","S118SCAN","ROTDATA","STOCKRS","WARRANT","WEIGHTCHG"];
+ var FILES=["FUND","DATA","PERF","WIND","MARGIN","MARGINHIST","MONTHK","TRUSTP","OPTDATA","OPTEXTRA","OPTFUT","TRUSTD","ETFFLOW","ALLS","FUNDX","SCAN","MSCAN","S333SCAN","S333SCAN90","S318SCAN","S715SCAN","S118SCAN","ROTDATA","STOCKRS","WARRANT","WEIGHTCHG","ALLW"];
  function enrich(name,obj){
    if(name==="S715SCAN"&&obj&&obj.days)obj.days.forEach(function(d){if(d.items&&d.items.length&&Array.isArray(d.items[0]))d.items=d.items.map(function(a){return{code:a[0],name:a[1],market:a[2],industry:a[3],close:a[4],changePct:a[5],volumeLots:a[6],revYoys:a[7],opLatest:a[8]}});});
    if(name==="S118SCAN"&&obj&&obj.days)obj.days.forEach(function(d){if(d.items&&d.items.length&&Array.isArray(d.items[0]))d.items=d.items.map(function(a){return{code:a[0],name:a[1],market:a[2],industry:a[3],close:a[4],changePct:a[5],volumeLots:a[6],capitalYi:a[7],revMonth:a[8],revenueYi:a[9],priorHighYi:a[10],exceedPct:a[11]}});});
@@ -3939,8 +3954,10 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
      if(WCHG_LIVE){WCHG_LIVE=null;if(state.view==="weight"){var y=window.scrollY;render();window.scrollTo(0,y)}}
      return;
    }
+   var useAll=(typeof ALLW!=="undefined"&&ALLW&&ALLW.etfs&&ALLW.etfs.length);
    var codes={},etfs=["00981A","00991A","00982A","00985A"];
-   etfs.forEach(function(e){DATA.etfs[e].holdings.forEach(function(h){codes[h.code]=1})});
+   if(useAll){ALLW.etfs.forEach(function(e){e.holdings.forEach(function(h){codes[h.code]=1})});}
+   else etfs.forEach(function(e){DATA.etfs[e].holdings.forEach(function(h){codes[h.code]=1})});
    var list=Object.keys(codes),batches=[];
    for(var i=0;i<list.length;i+=80)batches.push(list.slice(i,i+80));
    Promise.all(batches.map(function(b){
@@ -3959,20 +3976,25 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
      var qtime=fmtTPE(newest);
      if(qtime.slice(0,10)!==now.date)return;
      var sectors=wchgSectorMap(),rows={};
-     etfs.forEach(function(e){
-       var s=DATA.etfs[e].summary,holdings=DATA.etfs[e].holdings;
-       var navEst=s.aum?s.aum*1e8:null;
-       if(!navEst){ /* 規模未取得（如00982A曾503）：以持股市值/權重反推淨資產 */
-         var ests=holdings.filter(function(h){return h.weight>0&&h.close})
-           .map(function(h){return h.lots*1000*h.close/(h.weight/100)}).sort(function(a,b){return a-b});
+     var units=useAll?ALLW.etfs.map(function(e){return {aum:e.aum,holdings:e.holdings.map(function(h){
+        return {code:h.code,name:h.name,shares:h.shares,weight:h.weight,close:h.close};})};})
+       :etfs.map(function(e){var s=DATA.etfs[e].summary;
+        return {aum:s.aum,holdings:DATA.etfs[e].holdings.map(function(h){
+        return {code:h.code,name:h.name,shares:h.lots*1000,weight:h.weight,close:h.close};})};});
+     units.forEach(function(u){
+       var holdings=u.holdings;
+       var navEst=u.aum?u.aum*1e8:null;
+       if(!navEst){
+         var ests=holdings.filter(function(h){return h.weight>0&&h.close&&h.shares})
+           .map(function(h){return h.shares*h.close/(h.weight/100)}).sort(function(a,b){return a-b});
          if(!ests.length)return;
          navEst=ests[Math.floor(ests.length/2)];
        }
        holdings.forEach(function(h){var qq=q[h.code];
-         if(qq&&h.close)navEst+=h.lots*1000*(qq.price-h.close);});
+         if(qq&&h.close&&h.shares)navEst+=h.shares*(qq.price-h.close);});
        holdings.forEach(function(h){
-         var qq=q[h.code];if(!qq)return;
-         var w=h.lots*1000*qq.price/navEst*100;
+         var qq=q[h.code];if(!qq||!h.shares)return;
+         var w=h.shares*qq.price/navEst*100;
          var r=rows[h.code]||(rows[h.code]={code:h.code,name:h.name,sector:sectors[h.code]||"",
            weight:0,prevWeight:0,pp:0,chg:qq.prev?(qq.price/qq.prev-1)*100:null});
          r.weight+=w;r.prevWeight+=h.weight||0;r.pp=r.weight-r.prevWeight;
