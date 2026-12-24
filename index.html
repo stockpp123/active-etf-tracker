@@ -560,6 +560,9 @@ table.ftbl tbody tr:hover td{background:rgba(255,255,255,.025)}
 .wchg-bar i.pos{left:50%;background:#f26d6d}
 .wchg-bar i.neg{right:50%;background:#2fbf71}
 .wchg-pp,.wchg-chg{text-align:right;font-variant-numeric:tabular-nums}
+.aicomment{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;margin:10px 0 4px;line-height:1.75;font-size:14.5px}
+.aicomment h3{margin:0 0 4px;font-size:15px}
+.aicomment p{margin:4px 0}
 .wchg-mid{text-align:center;color:#8fa0b5;font-size:12.5px;padding:8px 0;cursor:pointer}
 .wchg-mid:hover{color:#cfd6e4}
 @media(max-width:560px){.wchg-row{grid-template-columns:minmax(96px,36%) 1fr 60px 48px;font-size:12px;gap:5px}}
@@ -1850,6 +1853,33 @@ function wchgRows(){
   }
   return null;
 }
+function flowAIComment(rows,info){
+  if(!rows||!rows.length)return "";
+  var sorted=rows.slice().sort(function(a,b){return b.pp-a.pp});
+  var groups={};
+  rows.forEach(function(r){
+    if(!groups[r.group])groups[r.group]={group:r.group,pp:0,rep:r};
+    groups[r.group].pp+=r.pp;
+    if(Math.abs(r.pp)>Math.abs(groups[r.group].rep.pp))groups[r.group].rep=r;
+  });
+  var glist=Object.keys(groups).map(function(k){return groups[k]}).sort(function(a,b){return b.pp-a.pp});
+  function gtxt(g){return esc(g.group)+' <b class="num '+cls(g.pp)+'">'+fmtPP(g.pp)+'</b>（代表 '+esc(g.rep.name)+' '+fmtPP(g.rep.pp)+'）'}
+  var topG=glist.slice(0,3),botG=glist.slice(-3).reverse();
+  var hi=sorted[0],lo=sorted[sorted.length-1];
+  var div1=rows.filter(function(r){return r.pp>=0.3&&r.chg!=null&&r.chg<0}).sort(function(a,b){return b.pp-a.pp})[0];
+  var div2=rows.filter(function(r){return r.pp<=-0.3&&r.chg!=null&&r.chg>0}).sort(function(a,b){return a.pp-b.pp})[0];
+  var when=info.live?('盤中 '+info.quoteTime.slice(5,16)):(info.quoteDate+' 收盤');
+  var h='<div class="aicomment"><h3>AI 簡評</h3>';
+  h+='<p>資金主要流向：'+topG.map(gtxt).join('、')+'。</p>';
+  h+='<p>資金流出較明顯：'+botG.map(gtxt).join('、')+'。</p>';
+  h+='<p>個股最熱是 '+esc(hi.name)+'（'+fmtPP(hi.pp)+'，'+(hi.chg==null?'—':signed(hi.chg,1)+'%')+'），最冷是 '+esc(lo.name)+'（'+fmtPP(lo.pp)+'，'+(lo.chg==null?'—':signed(lo.chg,1)+'%')+'）。';
+  if(div1)h+=' '+esc(div1.name)+' 成交熱度升（'+fmtPP(div1.pp)+'）但股價跌 '+signed(div1.chg,1)+'%，量價背離。';
+  if(div2)h+=' '+esc(div2.name)+' 股價漲 '+signed(div2.chg,1)+'% 但成交占比降（'+fmtPP(div2.pp)+'），熱度沒跟上。';
+  h+='</p>';
+  h+='<p>一句話：今天的錢集中在'+esc(topG[0].group)+'等族群，'+esc(botG[0].group)+'的成交占比相對近20日明顯退潮。</p>';
+  h+='<p class="dim" style="font-size:12.5px">依'+when+'成交值占比自動生成（族群 pp 為成分股加總），僅描述資金流向，不是投資建議。</p></div>';
+  return h;
+}
 function weightChgSection(){
   var info=wchgRows();
   var h='<h2>資金流向百分點（成交值占比變化）</h2>';
@@ -1859,7 +1889,7 @@ function weightChgSection(){
   }
   var when=info.live
     ? '盤中估算（成交值 '+info.quoteTime.slice(0,10)+' '+info.quoteTime.slice(11,16)
-      +' 鉅亨延遲約'+info.delaySec+'秒，每30秒更新）'
+      +' 鉅亨延遲約'+info.delaySec+'秒，覆蓋'+(info.coverage||info.rows.length)+'檔，每30秒更新）'
     : info.quoteDate+' 收盤';
   var label=when+'：AI 供應鏈子產業成分股聯集共 '+fmt(FLOW.included,0)+' 檔'
     +'（輪動圖32群去重，一檔多群列主要族群），'
@@ -1867,8 +1897,8 @@ function weightChgSection(){
     +'占比＝個股成交值÷上市+櫃買總成交值（不含ETF）×100%，右欄為當日漲跌%。'
     +'基準期間 '+FLOW.baseDays[0]+'～'+FLOW.baseDays[1]
     +'（證交所/櫃買盤後成交值，19:45滾動）。';
-  h+='<div class="sub">'+label+'</div><div class="wchg" id="wchgBox">';
   var rows=info.rows.slice().sort(function(a,b){return b.pp-a.pp});
+  h+='<div class="sub">'+label+'</div>'+flowAIComment(rows,info)+'<div class="wchg" id="wchgBox">';
   var max=Math.max.apply(null,rows.map(function(r){return Math.abs(r.pp)}).concat([0.01]));
   function row(r){
     var w=Math.min(50,Math.abs(r.pp)/max*50);
@@ -3943,7 +3973,7 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
    }
    running=true;
    var stocks=FLOW.rows,batches=[];
-   for(var i=0;i<stocks.length;i+=100)batches.push(stocks.slice(i,i+100));
+   for(var i=0;i<stocks.length;i+=50)batches.push(stocks.slice(i,i+50));
    var jobs=batches.map(function(b){
      var url="https://ws.api.cnyes.com/ws/api/v1/quote/quotes/"+b.map(function(s){return "TWS:"+s.code+":STOCK"}).join(",");
      return fetch(url,{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).catch(function(){return null});
@@ -3962,18 +3992,18 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
          if(x["200007"]>newest)newest=x["200007"];
        }
      })});
-     if(!newest||!idxAmt||Object.keys(q).length<stocks.length*0.8)return;
+     if(!newest||!idxAmt||Object.keys(q).length<stocks.length*0.8){setTimeout(tick,10000);return}
      var ageSec=Math.floor(Date.now()/1000)-newest;
-     if(ageSec>900)return;
+     if(ageSec>900){setTimeout(tick,10000);return}
      var qtime=fmtTPE(newest);
-     if(qtime.slice(0,10)!==now.date)return;
+     if(qtime.slice(0,10)!==now.date){setTimeout(tick,10000);return}
      var denom=idxAmt*(FLOW.denomRatio||1);
      var rows=stocks.filter(function(s){return q[s.code]}).map(function(s){
        var share=q[s.code].amt/denom*100;
        return {code:s.code,name:s.name,group:s.group,share:share,
                pp:share-s.avg20,chg:q[s.code].chg};
      });
-     WCHG_LIVE={live:true,rows:rows,quoteTime:qtime,
+     WCHG_LIVE={live:true,rows:rows,quoteTime:qtime,coverage:rows.length,
                 delaySec:Math.max(0,ageSec)};
      if(state.view==="weight"){var y=window.scrollY;render();window.scrollTo(0,y)}
    }).catch(function(){running=false});
