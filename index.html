@@ -572,6 +572,8 @@ table.ftbl tbody tr:hover td{background:rgba(255,255,255,.025)}
 .sig-rshi{background:rgba(242,109,109,.20);color:#ff9a9a;border:1px solid rgba(242,109,109,.65)}
 .sig-day{background:rgba(255,209,102,.14);color:#ffd166;border:1px solid rgba(255,209,102,.5)}
 .sig-daywait{background:rgba(160,170,190,.12);color:#aab6c8;border:1px solid rgba(160,170,190,.45)}
+.sig-ma20hi{background:rgba(242,109,109,.16);color:#ff9a9a;border:1px solid rgba(242,109,109,.55)}
+.sig-ma20lo{background:rgba(31,201,139,.12);color:#5fd3a5;border:1px solid rgba(31,201,139,.45)}
 .mktfilter{border-radius:var(--radius);padding:10px 14px;margin:10px 0 4px;line-height:1.7;font-size:14px}
 .mktfilter.above{background:rgba(31,201,139,.12);border:1px solid rgba(31,201,139,.5)}
 .mktfilter.below{background:rgba(255,176,66,.12);border:1px solid rgba(255,176,66,.55)}
@@ -1957,6 +1959,24 @@ function flowRSBadge(r){
   if(rs==null)return '<span class="sigbadge sig-rs" title="相對強度 RS 未取得">RS 未取得</span>';
   return '<span class="sigbadge '+(rs>100?"sig-rshi":"sig-rs")+'" title="相對強度 RS（與輪動圖同公式，100為界，收盤快照）">RS '+fmt(rs,1)+'</span>';
 }
+/* 月線硬濾網（使用者2026-12-24要求：只有站上月線才買進）：
+   嚴選/三濾網必要條件。回測誠實註記：五項評分>=70加月線硬濾網
+   60日勝率55.6%/平均+11.14%，無濾網56.3%/+11.45%，未改善
+   （評分>=70本來幾乎都在月線上，被濾掉的少數月線下反彈股
+   60日勝率67.4%/+13.22%，n=43）；反彈嚴選>=80+延遲3加月線
+   53.8%/+2.89% vs 無54.0%/+2.92%。 */
+function flowAboveMA20(r){
+  var px=r.price!=null?r.price:r.close;
+  return px!=null&&r.ma20!=null&&px>r.ma20;
+}
+function flowMA20Badge(r){
+  var px=r.price!=null?r.price:r.close;
+  if(px==null||r.ma20==null)return '<span class="sigbadge sig-daywait" title="MA20 未取得，嚴選不納入">月線未取得</span>';
+  var dist=(px/r.ma20-1)*100;
+  return px>r.ma20
+    ? '<span class="sigbadge sig-ma20hi" title="股價站上月線 MA20 '+fmt(r.ma20,1)+'（'+signed(dist,1)+'%）">月線上</span>'
+    : '<span class="sigbadge sig-ma20lo" title="股價在月線 MA20 '+fmt(r.ma20,1)+' 之下（'+signed(dist,1)+'%），嚴選不納入">月線下</span>';
+}
 /* 訊號第N天：強勢流入/爆量關注連續符合的交易日數（FLOW.history 逐日重算
    pp＝當日占比－前20日平均占比；盤中今日以 live 估算值接在歷史後）。 */
 function flowSigDays(rows,info){
@@ -2017,8 +2037,8 @@ function flowMarketBanner(info){
   if(!m)return '<div class="mktfilter below">大盤濾網：加權指數 MA60 資料未取得，訊號請自行判斷大盤位置。</div>';
   var dist=(m.close/m.ma60-1)*100;
   var when=m.live?('盤中估算 '+m.date):(m.date+' 收盤');
-  if(m.above)return '<div class="mktfilter above"><b>大盤濾網：站上 MA60 順勢</b>　加權 <b class="num">'+fmt(m.close,0)+'</b> vs MA60 <b class="num">'+fmt(m.ma60,0)+'</b>（'+signed(dist,1)+'%'+'，'+when+'）。三濾網＝RS&gt;100＋訊號第3天起，回測60日勝率58.7%、平均+14.97%。</div>';
-  return '<div class="mktfilter below"><b>大盤濾網：MA60 下反彈盤</b>　加權 <b class="num">'+fmt(m.close,0)+'</b> vs MA60 <b class="num">'+fmt(m.ma60,0)+'</b>（'+signed(dist,1)+'%'+'，'+when+'）。<b>逆勢反彈·勝率較低·部位宜小</b>：反彈盤評分≥70回測60日勝率53.2%、平均+3.85%（順勢+13.13%），訊號照顯示，嚴選改評分≥80＋訊號第3天起（60日勝率56.2%、+3.91%）。</div>';
+  if(m.above)return '<div class="mktfilter above"><b>大盤濾網：站上 MA60 順勢</b>　加權 <b class="num">'+fmt(m.close,0)+'</b> vs MA60 <b class="num">'+fmt(m.ma60,0)+'</b>（'+signed(dist,1)+'%'+'，'+when+'）。三濾網＝RS&gt;100＋訊號第3天起＋站上月線，回測60日勝率58.7%、平均+14.97%（月線硬濾網回測未改善，見下方說明）。</div>';
+  return '<div class="mktfilter below"><b>大盤濾網：MA60 下反彈盤</b>　加權 <b class="num">'+fmt(m.close,0)+'</b> vs MA60 <b class="num">'+fmt(m.ma60,0)+'</b>（'+signed(dist,1)+'%'+'，'+when+'）。<b>逆勢反彈·勝率較低·部位宜小</b>：反彈盤評分≥70回測60日勝率53.2%、平均+3.85%（順勢+13.13%），訊號照顯示，嚴選改評分≥80＋訊號第3天起＋站上月線（60日勝率56.2%、+3.91%；月線硬濾網回測未改善，見下方說明）。</div>';
 }
 function flowAIComment(rows,info){
   if(!rows||!rows.length)return "";
@@ -2088,16 +2108,17 @@ function weightChgSection(){
     .sort(function(a,b){return b.score-a.score});
   var tripleRows=sigRows.filter(function(r){
     if(!r.sigDay||r.sigDay<3)return false;
+    if(!flowAboveMA20(r))return false;
     if(mkt&&mkt.above){var rs=flowRS(r);return rs!=null&&rs>100}
     return r.score>=80;
   });
   var tripleLabel=(mkt&&mkt.above)
-    ? '符合三濾網（RS&gt;100＋訊號≥3天，'+tripleRows.length+' 檔）'
-    : '反彈盤嚴選（評分≥80＋訊號≥3天，'+tripleRows.length+' 檔）';
+    ? '符合三濾網（RS&gt;100＋訊號≥3天＋站上月線，'+tripleRows.length+' 檔）'
+    : '反彈盤嚴選（評分≥80＋訊號≥3天＋站上月線，'+tripleRows.length+' 檔）';
   h+='<div class="sub">'+label+'</div>'+flowMarketBanner(info)+flowAIComment(rows,info)
     +'<div class="sigfilter"><button type="button" data-wchgsig="1" class="'+(state.wchgSignalOnly?'on':'')+'" aria-pressed="'+!!state.wchgSignalOnly+'">只看訊號（'+sigRows.length+' 檔）</button>'
     +'<button type="button" data-wchgtriple="1" class="'+(state.wchgTripleOnly?'on':'')+'" aria-pressed="'+!!state.wchgTripleOnly+'">'+tripleLabel+'</button>'
-    +'<span class="dim" style="font-size:12.5px">強勢流入＝pp≥+0.30 且上漲；爆量關注＝今日占比≥近20日平均3倍且 pp≥+0.10；量縮回檔＝占比低於前一日、小跌-3%~0且股價在五日線之上（五日線至前一交易日）；量價背離（中性標記）＝占比高於前一日但下跌（量增價跌）、或占比低於前一日且 pp≤-0.30 但上漲（量縮價漲）；回測顯示背離後表現不差，不扣分。綜合買進評分0-100＝流入強度30＋爆量倍數20＋族群同步20＋股價表態20（漲0~5%最佳、漲逾8%扣分）＋月線10（股價站上MA20給10、跌破0，MA20至基準日、盤中以鉅亨價估算）；只看訊號依評分排序。五項評分≥70回測60日勝率56.3%、平均+11.45%（舊四項55.4%、+11.25%，微幅改善在噪音範圍）。回測（2021-12~2026-12，214檔成分，訊號隔日開盤進場、含0.585%成本）：強勢流入60日勝率54.8%、平均+10.47%，評分≥70的60日勝率54.5%、平均+10.72%，但5日平均皆約-0.68%為負，短線追高不利；成分用今日名單回溯有倖存者偏差，絕對報酬高估。三濾網分級：大盤站上MA60（順勢）用RS&gt;100＋訊號第3天起，60日勝率58.7%、平均+14.97%；大盤在MA60下（反彈盤）訊號不全擋、標逆勢反彈，嚴選改評分≥80＋訊號第3天起（回測以延遲3日進場代理，60日勝率56.2%、平均+3.91%，仍遠低於順勢，部位宜小）。訊號第N天＝強勢流入/爆量連續符合的交易日數，第1-2天等回檔、第3天起可進場觀察。</span></div>'
+    +'<span class="dim" style="font-size:12.5px">強勢流入＝pp≥+0.30 且上漲；爆量關注＝今日占比≥近20日平均3倍且 pp≥+0.10；量縮回檔＝占比低於前一日、小跌-3%~0且股價在五日線之上（五日線至前一交易日）；量價背離（中性標記）＝占比高於前一日但下跌（量增價跌）、或占比低於前一日且 pp≤-0.30 但上漲（量縮價漲）；回測顯示背離後表現不差，不扣分。綜合買進評分0-100＝流入強度30＋爆量倍數20＋族群同步20＋股價表態20（漲0~5%最佳、漲逾8%扣分）＋月線10（股價站上MA20給10、跌破0，MA20至基準日、盤中以鉅亨價估算）；只看訊號依評分排序。五項評分≥70回測60日勝率56.3%、平均+11.45%（舊四項55.4%、+11.25%，微幅改善在噪音範圍）。回測（2021-12~2026-12，214檔成分，訊號隔日開盤進場、含0.585%成本）：強勢流入60日勝率54.8%、平均+10.47%，評分≥70的60日勝率54.5%、平均+10.72%，但5日平均皆約-0.68%為負，短線追高不利；成分用今日名單回溯有倖存者偏差，絕對報酬高估。三濾網分級：大盤站上MA60（順勢）用RS&gt;100＋訊號第3天起＋站上月線，60日勝率58.7%、平均+14.97%；大盤在MA60下（反彈盤）訊號不全擋、標逆勢反彈，嚴選改評分≥80＋訊號第3天起＋站上月線（回測以延遲3日進場代理，60日勝率56.2%、平均+3.91%，仍遠低於順勢，部位宜小）。訊號第N天＝強勢流入/爆量連續符合的交易日數，第1-2天等回檔、第3天起可進場觀察。月線硬濾網（只有站上月線才買進，嚴選/三濾網必要條件，個股列標月線上/下）：回測未改善——五項評分≥70加站上月線60日勝率55.6%、平均+11.14%（無濾網56.3%、+11.45%；20日49.1%、+2.96% vs 49.3%、+3.08%），反彈嚴選≥80+延遲3加月線60日53.8%、+2.89%（無54.0%、+2.92%）；評分≥70本來幾乎都在月線上，被濾掉的少數月線下股票60日反而勝率67.4%、+13.22%（n=43，反彈盤67.6%、+11.94%）。</span></div>'
     +'<div class="wchg" id="wchgBox">';
   var max=Math.max.apply(null,rows.map(function(r){return Math.abs(r.pp)}).concat([0.01]));
   function row(r,rank){
@@ -2105,7 +2126,7 @@ function weightChgSection(){
     var bar=r.pp>=0?'<i class="pos" style="width:'+w+'%"></i>':'<i class="neg" style="width:'+w+'%"></i>';
     var chg=r.chg==null?'—':signed(r.chg,1)+'%';
     return '<div class="wchg-row" data-stock="'+r.code+'" role="button" tabindex="0" aria-label="'+esc(r.name)+' 個股頁">'
-      +'<div class="wchg-name"><span class="nm">'+(rank?'<span class="wchg-rank num">#'+rank+'</span>':'')+'<b>'+esc(r.name)+'</b> <span class="dim num">'+r.code+' '+esc(r.group)+'</span></span>'+flowScoreBadge(r)+flowRSBadge(r)+flowSignalBadges(r)+flowDayBadge(r)+'</div>'
+      +'<div class="wchg-name"><span class="nm">'+(rank?'<span class="wchg-rank num">#'+rank+'</span>':'')+'<b>'+esc(r.name)+'</b> <span class="dim num">'+r.code+' '+esc(r.group)+'</span></span>'+flowScoreBadge(r)+flowRSBadge(r)+flowMA20Badge(r)+flowSignalBadges(r)+flowDayBadge(r)+'</div>'
       +'<div class="wchg-bar">'+bar+'</div>'
       +'<div class="wchg-pp num '+cls(r.pp)+'">'+fmtPP(r.pp)+'</div>'
       +'<div class="wchg-chg num '+cls(r.chg)+'">'+chg+'</div></div>';
