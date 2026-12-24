@@ -33,7 +33,7 @@ h2{font-size:20px;margin:34px 0 4px}
 @media(max-width:680px){.topavatar{width:88px;height:88px}.topright{gap:8px;flex:1 1 auto;min-width:0;margin-left:0}.datechip{min-width:0;flex:1 1 auto;border-radius:14px}}
 nav.tabs{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin:10px 0 2px;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:5}
 nav.tabs::-webkit-scrollbar{display:none}
-nav.tabs button{flex:none;white-space:nowrap;background:var(--track);color:var(--dim);border:1px solid var(--border);border-radius:999px;padding:7px 15px;font-size:14.5px;cursor:pointer;min-height:37px}
+nav.tabs button{flex:none;white-space:nowrap;background:var(--track);color:var(--dim);border:1px solid var(--border);border-radius:999px;padding:10px 16px;font-size:14.5px;cursor:pointer;min-height:44px}
 nav.tabs button.on{background:var(--selected);color:var(--text);font-weight:700;border-color:#35507a}
 .seg{display:flex;background:var(--track);border-radius:14px;padding:4px;gap:4px;margin:10px 0}
 .seg button{flex:1;background:transparent;border:0;color:var(--dim);font-size:15px;padding:10px 4px;border-radius:11px;cursor:pointer;min-height:42px}
@@ -603,7 +603,7 @@ function routeFromParams(q){
     if(code)return{view:"stock",stock:code,stockTab:q.get("tab")==="fund"?"fund":"flow"};
     var v=q.get("view");
     if(v==="home")return{view:"home"};
-    if(v==="options"||v==="warrant"||v==="rotation"||v==="trust"||v==="scan"||v==="stock")return{view:v,stock:null,stockTab:"flow"};
+    if(v==="weight"||v==="options"||v==="warrant"||v==="rotation"||v==="trust"||v==="scan"||v==="stock")return{view:v,stock:null,stockTab:"flow"};
     var etf=q.get("etf");
     if(etf&&["00981A","00991A","00982A","00985A"].indexOf(etf)>=0)return{view:"etf",etf:etf};
   }catch(e){}
@@ -620,7 +620,7 @@ function routeFromHash(h){
   if(!parts.length)return null;
   var a=parts[0];
   if(a==="home")return{view:"home"};
-  if(a==="options"||a==="warrant"||a==="rotation"||a==="trust"||a==="scan")return{view:a};
+  if(a==="weight"||a==="options"||a==="warrant"||a==="rotation"||a==="trust"||a==="scan")return{view:a};
   if(a==="stock")return{view:"stock",stock:parts[1]||null,stockTab:parts[2]==="fund"?"fund":"flow"};
   if(a==="etf"&&["00981A","00991A","00982A","00985A"].indexOf(parts[1])>=0)return{view:"etf",etf:parts[1]};
   if(["00981A","00991A","00982A","00985A"].indexOf(a)>=0)return{view:"etf",etf:a};
@@ -663,7 +663,7 @@ function applyRoute(r){
   if(r.view==="etf")state.etf=r.etf;
   if(r.view==="stock"){state.stock=r.stock||null;state.stockTab=r.stockTab==="fund"?"fund":"flow"}
 }
-var VIEW_TITLES={home:"主動式 ETF 持股追蹤｜00981A・00991A・00982A・00985A",options:"選擇權｜主動式 ETF 持股追蹤",warrant:"權證通報｜主動式 ETF 持股追蹤",rotation:"輪動圖｜主動式 ETF 持股追蹤",trust:"投信買賣超｜主動式 ETF 持股追蹤",scan:"每日選股｜主動式 ETF 持股追蹤"};
+var VIEW_TITLES={home:"主動式 ETF 持股追蹤｜00981A・00991A・00982A・00985A",weight:"權重變化｜主動式 ETF 持股追蹤",options:"選擇權｜主動式 ETF 持股追蹤",warrant:"權證通報｜主動式 ETF 持股追蹤",rotation:"輪動圖｜主動式 ETF 持股追蹤",trust:"投信買賣超｜主動式 ETF 持股追蹤",scan:"每日選股｜主動式 ETF 持股追蹤"};
 function syncRoute(replace){
   if(state.view==="etf")document.title=state.etf+"｜主動式 ETF 持股追蹤";
   else if(state.view==="stock"){if(!state.stock)document.title="個股查詢｜主動式 ETF 持股追蹤"}
@@ -729,15 +729,15 @@ document.getElementById("foot").innerHTML += "<br>台指選擇權部位：2026-1
 document.getElementById("foot").innerHTML += "<br>輪動圖：32 個子產業群（晶圓代工(台積電)、ASIC/矽智財、BMC(信驊)、高速傳輸IC、先進封裝設備、封裝測試、測試介面/設備、檢測分析、記憶體、AI晶片/記憶體通路、ABF載板、CCL銅箔基板、PTFE高頻材料、玻纖布/銅箔、PCB(伺服器板/HDI)、散熱、電源/BBU、重電/電網、滑軌、機殼、高速連接器/線材、被動元件、組裝代工(ODM)、網通設備、矽光子/光通訊、光學鏡頭、磊晶/化合物半導體、低軌衛星、機器人、廠務工程、資安、工業電腦），前 31 群分群與成分股對照 ToAlpha 輪動圖（toalpha.tw/rotation），工業電腦為本站新增第 32 群（研華、樺漢、凌華、新漢、飛捷、事欣科、威強電、安勤、融程電、立端），每群成分股每日報酬等權重平均連乘成群指數，相對加權指數計算相對強弱（比值除以其近 50 個交易日平均×100，100 為界、右比大盤強）與動能（相對強弱跟 10 個交易日前相比×100，100 為界、上越來越強），每 5 個交易日一點，四象限領先／轉弱／落後／改善順時針輪動，點圖上族群列出成分個股（收盤與漲跌%，點個股進個股頁），點任一象限空白區塊展開該區群組表；預設顯示近 20 日平均成交值前 10 群（手機 6 群）。同一檔可跨群；與原站差異：收盤價未還原股數變動（原站有還原），兩邊都不還原現金股利，成交規模為近 20 日平均成交值占全市場比重（原站未公開口徑）。資料日期 2026-12-23 收盤正式值（finalDate 2026-12-23、公開版靜態快照、不做盤中近即時），歷史 52 週（近 1 年軌跡完整）。成分股帶個股 RS／動能／象限（RS 高至低排，RS 與動能表頭可點按排序切換、金色箭頭標示目前排序），點個股進個股查詢頁最上方有相對強度 RS 區塊與近 52 週軌跡小圖（RS 快照範圍為輪動成分股、四檔 ETF 持股、投信榜與選股清單個股，收盤價經 FinMind 整理）。相對位置指標僅供參考，不構成投資建議。";
 document.getElementById("foot").innerHTML += "<br>權證通報：候選為成交量 ≥300 張且成交金額 ≥50 萬元的上市櫃權證（上市清單取證交所 MI_INDEX 認購／認售／牛熊證每日收盤行情，上櫃取櫃買中心上櫃權證收盤行情日報表；上櫃候選清單僅最新一日可得，回補舊日期只掃上市並於頁面標明涵蓋範圍，2026-12-22、2026-12-21 與 2026-12-18 皆只掃上市權證（coverageTwse=true、coverageTpex=false）），分點買賣超取 MoneyDJ 券商分點進出明細（證交所／櫃買買賣日報表整理）。異常＝單一非發行商分點買超占成交量 ≥50%、買超 ≥300 張、買超金額 ≥150 萬元，且只買不賣、買／賣 ≥3 倍或占成交量 ≥60% 居其一，依異常分數（占成交量比重＋買超金額加權＋只買不賣加分）排序；發行商分點（造市）排除異常判定並於分點表標示。本頁 19:45 完整版：2026-12-23 分點掃描已完成（掃完 598／598 檔候選、complete=true，異常 0 則，只掃上市權證、上櫃未涵蓋），2026-12-22 通報 0 則、2026-12-21 與 2026-12-18 通報各 21 則可切換查看。集中買超不等於標的必漲必跌，也可能是避險或造市對沖，僅供參考，不構成投資建議。";
 function renderNav(){
-  var items=[["home","總覽"],["options","選擇權"],["warrant","權證通報"],["rotation","輪動圖"],["stock","個股查詢"],["trust","投信"],["scan","每日選股"],["00981A","00981A"],["00991A","00991A"],["00982A","00982A"],["00985A","00985A"]];
+  var items=[["home","總覽"],["weight","權重變化"],["options","選擇權"],["warrant","權證通報"],["rotation","輪動圖"],["stock","個股查詢"],["trust","投信"],["scan","每日選股"],["00981A","00981A"],["00991A","00991A"],["00982A","00982A"],["00985A","00985A"]];
   document.getElementById("nav").innerHTML=items.map(function(it){
     var on=(state.view===it[0])||(state.view==="etf"&&state.etf===it[0]);
     return '<button class="'+(on?"on":"")+'" data-nav="'+it[0]+'">'+it[1]+"</button>"}).join("");
   Array.prototype.forEach.call(document.querySelectorAll("[data-nav]"),function(b){
     b.onclick=function(){var v=b.getAttribute("data-nav");state.prev=null;
-      if(v==="home"){state.view="home"}else if(v==="options"){state.view="options"}else if(v==="warrant"){state.view="warrant"}else if(v==="rotation"){state.view="rotation"}else if(v==="trust"){state.view="trust"}else if(v==="scan"){state.view="scan"}else if(v==="stock"){state.view="stock"}
+      if(v==="home"){state.view="home"}else if(v==="weight"){state.view="weight"}else if(v==="options"){state.view="options"}else if(v==="warrant"){state.view="warrant"}else if(v==="rotation"){state.view="rotation"}else if(v==="trust"){state.view="trust"}else if(v==="scan"){state.view="scan"}else if(v==="stock"){state.view="stock"}
       else{state.view="etf";state.etf=v}
-      render();window.scrollTo(0,0)};});
+      render();window.scrollTo(0,0);if(state.view==="weight"&&window.__wchgTick)window.__wchgTick()};});
   var navEl=document.getElementById("nav"),onBtn=navEl.querySelector("button.on");
   if(onBtn)navEl.scrollLeft=Math.max(0,onBtn.offsetLeft-(navEl.clientWidth-onBtn.offsetWidth)/2);
 }
@@ -752,6 +752,8 @@ function bindSegs(){
       if(k==="trustWin"||k==="trustDate"||k==="trustSort")state.trustExpand=false;render()};});
   Array.prototype.forEach.call(document.querySelectorAll("[data-trustexpand]"),function(b){
     b.onclick=function(){state.trustExpand=!state.trustExpand;render()};});
+  Array.prototype.forEach.call(document.querySelectorAll("[data-goweight]"),function(el){
+    el.onclick=function(){state.prev=null;state.view="weight";render();window.scrollTo(0,0);if(window.__wchgTick)window.__wchgTick()};});
   Array.prototype.forEach.call(document.querySelectorAll("[data-wchgtoggle]"),function(el){
     el.onclick=function(){state.wchgExpand=!state.wchgExpand;var y=window.scrollY;render();window.scrollTo(0,y)};});
   Array.prototype.forEach.call(document.querySelectorAll("[data-stock]"),function(el){
@@ -1892,6 +1894,7 @@ function weightChgSection(){
   return h;
 }
 
+function weightView(){app.innerHTML=weightChgSection();bindSegs()}
 function home(){
   var idx=DATA.index;
   var wsec=windSection(),mksec=monthkSection();
@@ -1908,7 +1911,7 @@ function home(){
   h+=plain("今年 00985A 以 +31.72% 領先大盤（+28.68%）3.04 個百分點，其餘三檔落後大盤：00981A +18.30%（落後 10.38 個百分點）、00982A +16.37%（落後 12.32 個百分點）、00991A +3.61%（落後 25.07 個百分點）。12/23 加權指數大跌 -3.61%，四檔市價單日全跌 5.2%~7.3%（00991A -7.25% 最弱、00982A -5.49% 最抗跌），近一週四檔全跌 1.5%~7.7%（00991A -7.74% 最弱）。折溢價以 12/23 揭露淨值計：00981A 折價 0.69%、00991A 折價 0.58%、00985A 折價 0.19%；00982A 淨值未取得（來源 capitalfund 回 HTTP 503），折溢價無法計算。");
   h+='<h2>主動式 ETF 今日資金流向</h2><div class="sub">'+DATA.date+' 四檔合計淨買賣 <b class="num '+cls(DATA.totalNet)+'">'+signed(DATA.totalNet,2)+' 億</b>（揭露日：'+["00981A","00991A","00982A","00985A"].map(function(e){return e+" "+DATA.etfs[e].summary.date}).join("、")+'）。加權指數收 <b class="num">'+fmt(idx.close,2)+'</b>，<span class="num '+cls(idx.change)+'">'+signed(idx.change,2)+'（'+signed(idx.pct,2)+'%）</span>。</div>';
   h+='<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr))">'+DATA.flows.map(flowCard).join("")+"</div>";
-  h+=weightChgSection();
+  h+='<h2>四檔合計持股權重變化</h2><div class="sub">已移到上方「權重變化」頁籤：盤中每30秒以揭露股數×鉅亨盤中價估算，紅條加碼、綠條減碼。</div><button class="trustexpand" data-goweight="1">看權重變化圖 →</button>';
   h+=plain("紅色是經理人淨買進、綠色是淨賣出。12/23 加權指數收 37,271.13（-3.61%）。四檔 12/23 揭露合計淨賣出 0.79 億：00981A 淨賣出 1.22 億（減碼智邦 80 張、清倉金居 354 張，新建倉全新 200 張、加碼智易 100 張）；00991A 淨賣出 1.97 億（減碼南電 600 張、加碼力旺 20 張）；00982A 淨買進 1.52 億（加碼楠梓電 1,300 張、減碼精測 23 張；基金規模與淨值未取得）；00985A 淨買進 0.89 億（加碼遠東新 2,425 張、景碩 398 張、智邦 114 張、世芯-KY 23 張，減碼藥華藥 144 張、文曄 957 張）。若連續多日淨賣出，通常是降部位或應付贖回；單日動作也可能只是申購贖回的調節，搭配近 20 日累計一起看。");
   var all=DATA.scopes.ALL.slice();
   var buys=all.filter(function(i){return i.deltaLots>0}).sort(function(a,b){return b.amount-a.amount}).slice(0,5);
@@ -2171,6 +2174,7 @@ function backLabel(){
   if(p.view==="scan")return "返回每日選股";
   if(p.view==="etf")return "返回 "+p.etf;
   if(p.view==="options")return "返回選擇權";
+  if(p.view==="weight")return "返回權重變化";
   if(p.view==="home")return "返回總覽";
   return "返回上一頁";
 }
@@ -3783,7 +3787,7 @@ function warrantView(){
   updateWarrantResults();
 }
 function trustView(){app.innerHTML='<div class="trustview">'+trustSection()+"</div>";bindSegs()}
-function render(){syncRoute();renderNav();if(state.view!=="rotation"&&typeof rotStop==="function")rotStop();if(state.view==="home")home();else if(state.view==="options")optionsView();else if(state.view==="warrant")warrantView();else if(state.view==="rotation")rotationView();else if(state.view==="trust")trustView();else if(state.view==="scan")scanView();else if(state.view==="etf")etfView();else stockView()}
+function render(){syncRoute();renderNav();if(state.view!=="rotation"&&typeof rotStop==="function")rotStop();if(state.view==="home")home();else if(state.view==="weight")weightView();else if(state.view==="options")optionsView();else if(state.view==="warrant")warrantView();else if(state.view==="rotation")rotationView();else if(state.view==="trust")trustView();else if(state.view==="scan")scanView();else if(state.view==="etf")etfView();else stockView()}
 document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:center;color:#8b93a7\">資料載入中…</div>";
 
 /* GitHub Pages 資料載入：讀 data/*.json 覆蓋內嵌快照；失敗保留快照。盤中每5分鐘重抓。 */
@@ -3931,7 +3935,7 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
    var now=tpeNow();
    if(typeof DATA==="undefined"||!DATA||!DATA.etfs)return;
    if(!now.weekday||now.mins<9*60||now.mins>13*60+35){
-     if(WCHG_LIVE){WCHG_LIVE=null;if(state.view==="home"){var y=window.scrollY;render();window.scrollTo(0,y)}}
+     if(WCHG_LIVE){WCHG_LIVE=null;if(state.view==="weight"){var y=window.scrollY;render();window.scrollTo(0,y)}}
      return;
    }
    var codes={},etfs=["00981A","00991A","00982A","00985A"];
@@ -3975,7 +3979,7 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
      });
      WCHG_LIVE={live:true,rows:Object.keys(rows).map(function(c){return rows[c]}),
                 quoteTime:qtime,delaySec:Math.max(0,ageSec)};
-     if(state.view==="home"){var y=window.scrollY;render();window.scrollTo(0,y)}
+     if(state.view==="weight"){var y=window.scrollY;render();window.scrollTo(0,y)}
    }).catch(function(){/* 抓不到保留最後值與其時間標示 */});
  }
  window.__wchgTick=tick;
