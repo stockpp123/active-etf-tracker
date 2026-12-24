@@ -1,0 +1,287 @@
+#!/usr/bin/env python3
+"""GitHub Pages 版資料更新：輪動圖 / 個股 RS / 風度估算。
+
+模式：
+  intraday  盤中每5分鐘：以 baseline（前一交易日收盤定版）為基準，
+            用盤中報價等比縮放 RS/動能（ToAlpha 公式的近似：RS 與動能
+            同乘 (1+族群報酬)/(1+大盤報酬)），標明來源與報價時間。
+  early     15:10 提早版：同上以收盤價計算，不滾動 baseline；
+            投信/權證/持股不更新（保留快照並標日期）。
+  full      19:45 完整版：同上並把結果滾動為新 baseline。
+
+報價來源：證交所 MIS（近即時）優先，失敗改 Yahoo Finance（延遲約15-20分鐘）。
+抓不到或覆蓋不足時不寫入，保留前值，絕不顯示 0 或假資料。
+其餘頁籤（持股/投信/選擇權/權證/六策略/融資）目前為快照，見 manifest 說明。
+"""
+import json
+import os
+import sys
+import urllib.request
+import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA = os.path.join(ROOT, "data")
+TPE = timezone(timedelta(hours=8))
+UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36"}
+
+
+def load(name):
+    with open(os.path.join(DATA, name), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save(name, obj):
+    with open(os.path.join(DATA, name), "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+
+
+def http_json(url, headers=None, timeout=20):
+    req = urllib.request.Request(url, headers={**UA, **(headers or {})})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8", "replace"))
+
+
+def market_map():
+    alls = load("ALLS.json")
+    m = {}
+    for part in alls["dir"].split(";"):
+        p = part.split("|")
+        if len(p) >= 3:
+            m[p[0]] = "tse" if p[2] == "1" else "otc"
+    return m
+
+
+def quotes_mis(codes, mmap):
+    """回傳 {code: {price, prev, date, time}}，含指數 t00/o00。"""
+    import http.cookiejar
+    jar = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    try:
+        opener.open(urllib.request.Request("https://mis.twse.com.tw/stock/index.jsp", headers=UA), timeout=15).read()
+    except Exception:
+        pass
+    items = ["tse_t00.tw", "otc_o00.tw"] + [f"{mmap.get(c, 'tse')}_{c}.tw" for c in codes]
+    out = {}
+    for i in range(0, len(items), 60):
+        chunk = "|".join(items[i:i + 60])
+        url = "https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=" + urllib.parse.quote(chunk) + "&json=1&delay=0"
+        req = urllib.request.Request(url, headers={**UA, "Referer": "https://mis.twse.com.tw/stock/index.jsp"})
+        with opener.open(req, timeout=25) as r:
+            data = json.loads(r.read().decode("utf-8", "replace"))
+        for row in data.get("msgArray", []):
+            code = row.get("c")
+            z = row.get("z")
+            if not code or z in (None, "-", ""):
+                # 無成交價時用最佳買價 b 第一檔
+                b = (row.get("b") or "").split("_")[0]
+                z = b if b not in ("", "-") else None
+            if z is None:
+                continue
+            try:
+                out[code] = {"price": float(z), "prev": float(row["y"]) if row.get("y") not in (None, "-") else None,
+                             "date": row.get("d"), "time": row.get("t")}
+            except (ValueError, TypeError):
+                continue
+    return out
+
+
+def quotes_yahoo(codes, mmap):
+    def one(sym_code):
+        sym, code = sym_code
+        try:
+            d = http_json(f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?interval=1m&range=1d", timeout=15)
+            meta = d["chart"]["result"][0]["meta"]
+            ts = meta.get("regularMarketTime")
+            dt = datetime.fromtimestamp(ts, TPE) if ts else None
+            return code, {"price": float(meta["regularMarketPrice"]),
+                          "prev": float(meta.get("chartPreviousClose") or 0) or None,
+                          "date": dt.strftime("%Y%m%d") if dt else None,
+                          "time": dt.strftime("%H:%M:%S") if dt else None}
+        except Exception:
+            return code, None
+    jobs = [("^TWII", "t00"), ("^TWOII", "o00")] + [
+        (f"{c}.TW" if mmap.get(c) == "tse" else f"{c}.TWO", c) for c in codes]
+    out = {}
+    with ThreadPoolExecutor(max_workers=16) as ex:
+        for code, q in ex.map(one, jobs):
+            if q:
+                out[code] = q
+    return out
+
+
+def wind_summary(series_rows, close, date_iso):
+    rows = [r for r in series_rows if r[0] != date_iso] + [[date_iso, close]]
+    closes = [r[1] for r in rows]
+    ma20 = sum(closes[-20:]) / min(20, len(closes))
+    dist = (close / ma20 - 1) * 100
+    def ema(vals, n):
+        k = 2 / (n + 1); e = vals[0]; out = [e]
+        for v in vals[1:]:
+            e = v * k + e * (1 - k); out.append(e)
+        return out
+    e12, e26 = ema(closes, 12), ema(closes, 26)
+    dif = [a - b for a, b in zip(e12, e26)]
+    dea = ema(dif, 9)
+    hist, hist_prev = dif[-1] - dea[-1], dif[-2] - dea[-2]
+    above, rising = close >= ma20, hist > hist_prev
+    return rows, {
+        "date": date_iso, "close": round(close, 2), "ma20": round(ma20, 2),
+        "dist": round(dist, 2), "hist": round(hist, 2), "histPrev": round(hist_prev, 2),
+        "state": "強風" if above and rising else "亂流" if above else "陣風" if rising else "無風",
+        "score": int(round(max(0, min(100, 50 + 8.5 * dist)))),
+        "streak": 1,
+        "cycle": "強風循環" if dist >= 2 else "無風循環" if dist <= -2 else "循環交界",
+    }
+
+
+def main():
+    mode = sys.argv[1] if len(sys.argv) > 1 else "intraday"
+    now = datetime.now(TPE)
+    base_rot = load("baseline-ROTDATA.json")
+    base_rs = load("baseline-STOCKRS.json")
+    base_wind = load("baseline-WIND.json")
+    codes = sorted({c[0] for g in base_rot["groups"] for c in g["constituents"]})
+    mmap = market_map()
+
+    quotes, source, delay_note = {}, None, None
+    try:
+        quotes = quotes_mis(codes, mmap)
+        if "t00" in quotes and len(quotes) > len(codes) * 0.5:
+            source, delay_note = "證交所 MIS", "近即時（來源時間見 quoteTime）"
+    except Exception as e:
+        print("MIS failed:", e)
+    if not source:
+        try:
+            quotes = quotes_yahoo(codes, mmap)
+            if "t00" in quotes and len(quotes) > len(codes) * 0.5:
+                source, delay_note = "Yahoo Finance", "延遲約15-20分鐘"
+        except Exception as e:
+            print("Yahoo failed:", e)
+    if not source:
+        print("No usable quotes; keep previous data.")
+        return 0
+
+    idx = quotes["t00"]
+    qdate_raw = idx.get("date") or now.strftime("%Y%m%d")
+    qdate = f"{qdate_raw[:4]}-{qdate_raw[4:6]}-{qdate_raw[6:8]}"
+    if qdate <= base_rot["date"] and mode == "intraday":
+        print(f"Quote date {qdate} <= baseline {base_rot['date']} (holiday/after close); skip.")
+        return 0
+    if qdate < base_rot["date"]:
+        print("Stale quotes; skip.")
+        return 0
+
+    base_index_close = base_wind["taiex"]["close"]
+    index_ret = idx["price"] / base_index_close - 1 if qdate > base_rot["date"] else 0.0
+
+    def stock_ret(code, base_close):
+        q = quotes.get(code)
+        if not q or not base_close:
+            return None
+        return q["price"] / base_close - 1
+
+    # --- 輪動圖 ---
+    rot = json.loads(json.dumps(base_rot))
+    append_point = False
+    if rot["dates"] and qdate > rot["dates"][-1]:
+        last = datetime.strptime(rot["dates"][-1], "%Y-%m-%d").date()
+        if (datetime.strptime(qdate, "%Y-%m-%d").date() - last).days >= 7:
+            append_point = True
+    covered = 0
+    for g in rot["groups"]:
+        rets = []
+        for c in g["constituents"]:
+            r = stock_ret(c[0], c[2])
+            if r is not None:
+                rets.append(r)
+                covered += 1
+                scale = (1 + r) / (1 + index_ret)
+                c[2] = quotes[c[0]]["price"]
+                c[3] = round(r * 100, 2)
+                c[4] = round(c[4] * scale, 2)
+                c[5] = round(c[5] * scale, 2)
+        if rets:
+            gscale = (1 + sum(rets) / len(rets)) / (1 + index_ret)
+            pt = [round(g["points"][-1][0] * gscale, 2), round(g["points"][-1][1] * gscale, 2)]
+            if append_point:
+                g["points"] = g["points"][1:] + [pt]
+            else:
+                g["points"][-1] = pt
+    if append_point:
+        rot["dates"] = rot["dates"][1:] + [qdate]
+    rot["date"] = qdate
+    rot["intraday"] = {
+        "covered": covered, "total": len(codes),
+        "delayMinutes": None, "delaySeconds": None,
+        "finalDate": base_rot["date"],
+        "mode": "intraday" if mode == "intraday" else "closeEstimate",
+        "quoteTime": f"{qdate} {idx.get('time') or ''}".strip(),
+        "source": source, "delayNote": delay_note,
+    }
+
+    # --- 個股 RS（僅輪動成分股有盤中報價者更新，其餘保留） ---
+    rs = json.loads(json.dumps(base_rs))
+    base_close = {c[0]: c[2] for g in base_rot["groups"] for c in g["constituents"]}
+    for code, bc in base_close.items():
+        r = stock_ret(code, bc)
+        if r is None or code not in rs["data"]:
+            continue
+        scale = (1 + r) / (1 + index_ret)
+        d = rs["data"][code]
+        d[0] = round(d[0] * scale, 2)
+        d[1] = round(d[1] * scale, 2)
+        if d[2]:
+            last_pt = [round(d[2][-1][0] * scale, 2), round(d[2][-1][1] * scale, 2)]
+            if append_point:
+                d[2] = d[2][1:] + [last_pt]
+            else:
+                d[2][-1] = last_pt
+    if append_point and rs["dates"]:
+        rs["dates"] = rs["dates"][1:] + [qdate]
+    rs["date"] = qdate
+
+    # --- 風度 ---
+    wind = json.loads(json.dumps(base_wind))
+    rows_t, sum_t = wind_summary(base_wind["series"]["taiex"], idx["price"], qdate)
+    wind["series"]["taiex"] = rows_t
+    wind["taiex"] = sum_t
+    if "o00" in quotes:
+        rows_o, sum_o = wind_summary(base_wind["series"]["otc"], quotes["o00"]["price"], qdate)
+        wind["series"]["otc"] = rows_o
+        wind["otc"] = sum_o
+    wind["date"] = qdate
+    if mode != "intraday":
+        hist = [h for h in wind["history"] if h["d"] != qdate[5:]]
+        hist.append({"d": qdate[5:], "o": wind["otc"]["state"], "os": wind["otc"]["score"],
+                     "t": wind["taiex"]["state"], "ts": wind["taiex"]["score"]})
+        wind["history"] = hist[-60:]
+
+    save("ROTDATA.json", rot)
+    save("STOCKRS.json", rs)
+    save("WIND.json", wind)
+    if mode == "full":
+        for name, obj in [("baseline-ROTDATA.json", rot), ("baseline-STOCKRS.json", rs), ("baseline-WIND.json", wind)]:
+            save(name, obj)
+
+    manifest = load("manifest.json")
+    manifest["updatedAt"] = now.strftime("%Y-%m-%dT%H:%M:%S+08:00")
+    manifest["mode"] = {"intraday": "盤中近即時", "early": "15:10提早版", "full": "19:45完整版"}.get(mode, mode)
+    manifest["quoteSource"] = source
+    manifest["quoteTime"] = rot["intraday"]["quoteTime"]
+    manifest["delayNote"] = delay_note
+    manifest["autoUpdated"] = ["輪動圖(ROTDATA)", "個股RS(STOCKRS,成分股)", "風度(WIND)"]
+    manifest["snapshot"] = ["總覽持股/資金流向", "選擇權", "權證通報", "投信", "每日選股六策略", "融資借券", "個股基本面"]
+    manifest["note"] = ("輪動圖/個股RS/風度由 GitHub Actions 自動更新（盤中每5分鐘、15:10、19:45），"
+                        f"報價來源 {source}，{delay_note}，報價時間 {rot['intraday']['quoteTime']}。"
+                        "其餘頁籤為快照並標日期，逐步補齊自動化。")
+    for name in ["ROTDATA", "STOCKRS", "WIND"]:
+        manifest["files"][name] = {"file": f"data/{name}.json", "date": qdate, "source": source}
+    save("manifest.json", manifest)
+    print(f"Updated mode={mode} date={qdate} source={source} covered={covered}/{len(codes)} index={idx['price']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
