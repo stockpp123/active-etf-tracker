@@ -2,7 +2,7 @@
 """全部台股主動式 ETF（27 檔）合計權重變化，19:45 full 模式呼叫。
 
 逐檔抓投信官網每日持股揭露（最新＋前一揭露），合計權重＝各 ETF
-持股權重直接加總（pp），另算 AUM 加權版供對照。抓不到的 ETF
+AUM加權（依各ETF規模加權合計，pp）顯示，另存直接加總版供對照。抓不到的 ETF
 列入 missing 並在頁面標示，絕不假造。狀態存 ALLWSTATE.json，
 只有最新揭露的來源（摩根/施羅德/統一00981A頁面）靠每日快照比前日。
 同時更新 ALLS.json 全市場收盤/漲跌%與日期（盤後才寫）。
@@ -973,7 +973,7 @@ def main(now=None):
     state["checkedAt"] = now.strftime("%Y-%m-%dT%H:%M:%S+08:00")
     save("ALLWSTATE.json", state)
 
-    # 合計權重（直接加總 pp + AUM 加權對照）
+    # 合計權重（AUM 加權 ppAum 顯示 + 直接加總 pp 對照）
     included, missing = [], []
     for code, ename in ALL_ETFS:
         e = state["etfs"].get(code)
@@ -1025,7 +1025,7 @@ def main(now=None):
             "weightAum": round(r["wAum"], 4),
             "ppAum": round(r["wAum"] - r["pwAum"], 4),
             "chg": q.get("chg"), "etfCount": len(r["etfs"])})
-    rows.sort(key=lambda x: -x["pp"])
+    rows.sort(key=lambda x: -x["ppAum"])
     # 前端盤中估算用：各 ETF 揭露股數/權重/揭露日收盤
     etfs_out = []
     for code, ename, e in included:
@@ -1053,9 +1053,9 @@ def main(now=None):
                      for c, n, e in included],
         "missing": missing,
         "totalAum": round(total_aum, 1),
-        "method": "合計權重＝各ETF持股權重直接加總(pp)；ppAum為AUM加權對照",
+        "method": "AUM加權（依各ETF規模加權合計，ppAum）；pp為各ETF權重直接加總對照",
         "formalIncluded": [c for c, _, e in included if e.get("prevHoldings")],
-        "formalNote": "正式pp僅計已有前一揭露的ETF；僅最新揭露者（摩根/施羅德等）次日起納入，盤中估算含全部已納入ETF",
+        "formalNote": "正式ppAum僅計已有前一揭露的ETF；僅最新揭露者（摩根/施羅德等）次日起納入，盤中估算含全部已納入ETF",
         "rows": rows, "etfs": etfs_out})
     print(f"ALLW included {len(included)}/{len(ALL_ETFS)} "
           f"missing={[m['code'] for m in missing]} rows={len(rows)}")

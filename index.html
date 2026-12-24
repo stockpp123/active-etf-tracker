@@ -716,7 +716,7 @@ document.getElementById("foot").innerHTML =
  "資料來源：統一投信、復華投信、群益投信、野村投信每日官方持股揭露（00981A 統一 ezmoney、00991A 復華官網 API、00982A 群益官網 API、00985A 野村 GetFundAssets；GitHub Actions 平日 19:45 抓當日揭露更新，15:10 與盤中不覆蓋持股、保留前一揭露並標日期；抓不到時保留前值並標未取得、不以 0 呈現），股價與成交量為證交所／櫃買中心每日行情。"+
  "投信只公布持股股數、不公布成交價，頁面上的買賣金額與「推估買入均價」是以持股股數變化 × 當日成交均價（VWAP）推估，"+
  "00981A、00991A、00982A 已排除申購／贖回造成的單位數等比例變化；00985A 的歷史變化取自公開申購買回清單快照整理，單位數變化造成的等比例增減未完全排除，均價與金額的推估誤差會比另外三檔大。以上皆非投信公布的真實成本，僅供參考，不構成投資建議。<br>"+
- "績效區塊的規模、淨值取各檔最新揭露，市價、單日、近一週與今年以來報酬隨 19:45 更新（日期見總覽績效區塊）。持股、買賣動作與資金流向隨揭露更新；四檔合計、週變動、共同買進／賣出與權重變化圖均含四檔，權重＝四檔各自權重加總，盤中為揭露股數×鉅亨盤中價估算、非經理人盤中買賣。<br>"+
+ "績效區塊的規模、淨值取各檔最新揭露，市價、單日、近一週與今年以來報酬隨 19:45 更新（日期見總覽績效區塊）。持股、買賣動作與資金流向隨揭露更新；四檔合計、週變動、共同買進／賣出與權重變化圖為全部台股主動式 ETF 合計、AUM加權（依各ETF規模加權合計），盤中為揭露股數×鉅亨盤中價估算、非經理人盤中買賣。<br>"+
  "00981A、00991A 已回補自 2026-06-26 起、00985A 自 2026-05-19 起的持股歷史計算均價（均價＝歷史窗口內買進張數 × 當日成交均價的加權平均）；00982A 歷史持股回補起算日（均價基準日）為 2026-07-03，均價以 2026-07-03 為基準推估，之後每日加碼以當日推估成交價（VWAP）併入加權平均、減碼不改變均價。這是以 2026-07-03 為基準日的推估均價，非經理人真實成本。本頁 2026-12-23 19:45 完整版快照：風度圖、月K、輪動圖（32 群，收盤正式值 finalDate 2026-12-23、公開版靜態快照、非盤中即時）、個股 RS（輪動成分股至 2026-12-23、其餘快照個股至 2026-12-21 並於個股頁標明）、六策略掃描、選擇權（vol 貴不貴資料日期 2026-12-23）、四檔 ETF 持股揭露與投信買賣超皆至 2026-12-23 收盤；權證通報 2026-12-23 已掃完 598／598 檔候選、異常 0 則（只掃上市權證，上櫃未涵蓋，涵蓋說明見權證通報頁）；融資／借券總量至 2026-12-22 盤後（落後揭露日，圖表標明實際日期；上櫃融資金額與個股明細至 2026-12-21，頁面已標明）。<br>"+
  "投信買賣超：整體淨買賣金額為證交所三大法人買賣金額統計表與櫃買中心三大法人買賣金額彙總表之投信合計（上市＋上櫃），已回補近 60 個交易日（2026-09-24 起），投信資料至 2026-12-23（上市＋上櫃個股明細皆已公布並納入單日與近 5／10／20／60 日榜單；上櫃投信 summary 來源曾回 HTTP 525，明細已補齊）；個股買賣超張數為兩市場三大法人買賣超日報之投信欄，期間推估金額＝每日買賣超張數 × 當日成交均價加總，期間推估買入／賣出均價＝期間內逐日買超／賣超張數 × 當日成交均價（VWAP）的加權平均（以成交均價推估，非投信真實成交價），占成交量比例＝期間買賣超張數 ÷ 期間成交量，買超／賣超預設各列前 50 名、榜單下方可展開看第 51–100 名（上市＋上櫃合併、僅列個股、不含 ETF），可依推估金額（預設）或超張數排序，單日榜可切換近 5 個交易日；族群性分析固定依推估金額取買超／賣超前 50，按公司主要業務與市場題材歸入族群（跨領域公司取主要族群，如台達電歸電源與重電、智邦歸網通；未歸類者列「其他」），族群占比以金額前 50 合計為分母，金額為期間推估淨額。<br>"+
  "融資增減與借券賣出餘額：上市取自證交所融資融券餘額與信用額度總量管制餘額表、上櫃取自櫃買中心上櫃股票融資融券餘額與融券借券賣出餘額，皆為資料日期盤後餘額與較前一交易日增減（借券賣出以股數÷1,000 換算為張）；上櫃融資金額取自櫃買中心上櫃股票融資融券餘額表下方總結「融資金（仟元）」，換算為億元呈現。融資／借券總量資料至 2026-12-22 盤後（上市融資 4,243.3 億為 2026-12-22 盤後餘額；上櫃融資金額 1,315.0 億與個股明細至 2026-12-21，頁面已標明實際日期）。走勢圖為近 3 月逐日盤後餘額（黃線上市融資金額／借券賣出合計、藍線上櫃融資金額、紅綠柱為單日增減），可切近 1 月／近 3 月，游標移到圖上看該日明細。"+"市場行情風度指標：以櫃買指數（主）與加權指數（輔）的日收盤（證交所／櫃買中心行情）計算 20 日均線與 MACD(12,26,9) 柱狀體（DIF－DEA），依指數相對 20MA 的位置與柱狀體較前一交易日的增減判定強風／亂流／陣風／無風；風力分數（0–100）依指數距 20MA 通道的距離換算（指數在 20MA 上為 50 分、每偏離 1% 加減 8.5 分、0–100 封頂；通道為 20MA ±2%，指數在通道上緣外為強風循環、下緣外為無風循環、通道內為循環交界），僅供參考，不構成投資建議。<br>"+
@@ -1834,7 +1834,8 @@ function bindOptions(){
 
 function optionsView(){app.innerHTML=optionsSection();bindOptions()}
 
-/* 四檔合計持股權重變化：權重＝四檔各自權重加總(pp)。
+/* 合計持股權重變化：AUM加權（依各ETF規模加權合計，pp）。
+   正式值用 ALLW rows 的 ppAum；盤中估算同法以各ETF規模加權。
    盤中：揭露股數×鉅亨盤中價估算 vs 揭露日收盤權重（股數盤中不變，非經理人買賣）。
    非盤中：WEIGHTCHG 正式揭露變化（最新揭露 vs 前一揭露）。 */
 var WCHG_LIVE=null;
@@ -1849,7 +1850,9 @@ function wchgSectorMap(){
 function wchgRows(){
   if(WCHG_LIVE&&WCHG_LIVE.rows)return WCHG_LIVE;
   if(typeof ALLW!=="undefined"&&ALLW&&ALLW.rows&&ALLW.rows.length){
-    return {rows:ALLW.rows,formal:true,all:true,date:ALLW.date,prevDate:ALLW.prevDate};
+    var rows=ALLW.rows.map(function(r){var o={};for(var k in r)o[k]=r[k];
+      o.pp=(r.ppAum!=null?r.ppAum:r.pp);return o});
+    return {rows:rows,formal:true,all:true,date:ALLW.date,prevDate:ALLW.prevDate};
   }
   if(typeof WEIGHTCHG!=="undefined"&&WEIGHTCHG&&WEIGHTCHG.rows&&WEIGHTCHG.rows.length){
     return {rows:WEIGHTCHG.rows,formal:true,date:WEIGHTCHG.date,prevDates:WEIGHTCHG.prevDates};
@@ -1859,7 +1862,7 @@ function wchgRows(){
 function allwScopeText(){
   if(typeof ALLW==="undefined"||!ALLW||!ALLW.included)return "";
   var inc=ALLW.included,miss=ALLW.missing||[];
-  var t="範圍：台股主動式 ETF 共 "+(inc.length+miss.length)+" 檔（海外型/債券型排除），已納入 "+inc.length+" 檔、合計規模約 "+fmt(ALLW.totalAum,0)+" 億；合計權重＝各 ETF 持股權重直接加總（pp）。揭露日 "+ALLW.date+" vs 前一揭露 "+(ALLW.prevDate||"—")+"。";
+  var t="範圍：台股主動式 ETF 共 "+(inc.length+miss.length)+" 檔（海外型/債券型排除），已納入 "+inc.length+" 檔、合計規模約 "+fmt(ALLW.totalAum,0)+" 億；合計權重＝AUM加權（依各ETF規模加權合計，pp）。揭露日 "+ALLW.date+" vs 前一揭露 "+(ALLW.prevDate||"—")+"。";
   t+="納入："+inc.map(function(e){return e.code+" "+e.name.replace(/^主動/,"")}).join("、")+"。";
   if(miss.length)t+="未取得（官網抓不到、未計入）："+miss.map(function(m){return m.code+" "+m.name.replace(/^主動/,"")}).join("、")+"。";
   return t;
@@ -1875,9 +1878,9 @@ function weightChgSection(){
   }
   var label;
   if(info.live){
-    label='盤中估算（股數為 '+(all?ALLW.date:DATA.date)+' 揭露，價格 '+info.quoteTime.slice(11,16)+' 鉅亨延遲約'+info.delaySec+'秒，每30秒更新）：pp＝盤中估算權重 vs 揭露日收盤權重，股數盤中不變、非經理人盤中買賣。合計權重＝各 ETF 持股權重直接加總。';
+    label='盤中估算（股數為 '+(all?ALLW.date:DATA.date)+' 揭露，價格 '+info.quoteTime.slice(11,16)+' 鉅亨延遲約'+info.delaySec+'秒，每30秒更新）：pp＝盤中估算權重 vs 揭露日收盤權重，股數盤中不變、非經理人盤中買賣。合計權重＝AUM加權（依各ETF規模加權合計）。';
   }else if(info.all){
-    label='揭露正式值：'+info.date+' 揭露 vs 前一揭露 '+(info.prevDate||"")+'，pp＝全部台股主動式 ETF 合計權重變化（各 ETF 權重直接加總），漲跌%為最新交易日。';
+    label='揭露正式值：'+info.date+' 揭露 vs 前一揭露 '+(info.prevDate||"")+'，pp＝全部台股主動式 ETF 合計權重變化（AUM加權，依各ETF規模加權合計），漲跌%為最新交易日。';
   }else{
     label='揭露正式值：'+info.date+' 揭露 vs 前一揭露，pp＝四檔合計權重變化（四檔各自權重加總），漲跌%為揭露日當日。揭露日：'+dates+'。';
   }
@@ -1926,7 +1929,7 @@ function home(){
   h+=plain("今年 00985A 以 +31.72% 領先大盤（+28.68%）3.04 個百分點，其餘三檔落後大盤：00981A +18.30%（落後 10.38 個百分點）、00982A +16.37%（落後 12.32 個百分點）、00991A +3.61%（落後 25.07 個百分點）。12/23 加權指數大跌 -3.61%，四檔市價單日全跌 5.2%~7.3%（00991A -7.25% 最弱、00982A -5.49% 最抗跌），近一週四檔全跌 1.5%~7.7%（00991A -7.74% 最弱）。折溢價以 12/23 揭露淨值計：00981A 折價 0.69%、00991A 折價 0.58%、00985A 折價 0.19%；00982A 淨值未取得（來源 capitalfund 回 HTTP 503），折溢價無法計算。");
   h+='<h2>主動式 ETF 今日資金流向</h2><div class="sub">'+DATA.date+' 四檔合計淨買賣 <b class="num '+cls(DATA.totalNet)+'">'+signed(DATA.totalNet,2)+' 億</b>（揭露日：'+["00981A","00991A","00982A","00985A"].map(function(e){return e+" "+DATA.etfs[e].summary.date}).join("、")+'）。加權指數收 <b class="num">'+fmt(idx.close,2)+'</b>，<span class="num '+cls(idx.change)+'">'+signed(idx.change,2)+'（'+signed(idx.pct,2)+'%）</span>。</div>';
   h+='<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr))">'+DATA.flows.map(flowCard).join("")+"</div>";
-  h+='<h2>全部台股主動式 ETF 合計持股權重變化</h2><div class="sub">已移到上方「權重變化」頁籤：全部台股主動式 ETF 合計，盤中每30秒以揭露股數×鉅亨盤中價估算，紅條加碼、綠條減碼。</div><button class="trustexpand" data-goweight="1">看權重變化圖 →</button>';
+  h+='<h2>全部台股主動式 ETF 合計持股權重變化</h2><div class="sub">已移到上方「權重變化」頁籤：全部台股主動式 ETF 合計（AUM加權），盤中每30秒以揭露股數×鉅亨盤中價估算，紅條加碼、綠條減碼。</div><button class="trustexpand" data-goweight="1">看權重變化圖 →</button>';
   h+=plain("紅色是經理人淨買進、綠色是淨賣出。12/23 加權指數收 37,271.13（-3.61%）。四檔 12/23 揭露合計淨賣出 0.79 億：00981A 淨賣出 1.22 億（減碼智邦 80 張、清倉金居 354 張，新建倉全新 200 張、加碼智易 100 張）；00991A 淨賣出 1.97 億（減碼南電 600 張、加碼力旺 20 張）；00982A 淨買進 1.52 億（加碼楠梓電 1,300 張、減碼精測 23 張；基金規模與淨值未取得）；00985A 淨買進 0.89 億（加碼遠東新 2,425 張、景碩 398 張、智邦 114 張、世芯-KY 23 張，減碼藥華藥 144 張、文曄 957 張）。若連續多日淨賣出，通常是降部位或應付贖回；單日動作也可能只是申購贖回的調節，搭配近 20 日累計一起看。");
   var all=DATA.scopes.ALL.slice();
   var buys=all.filter(function(i){return i.deltaLots>0}).sort(function(a,b){return b.amount-a.amount}).slice(0,5);
@@ -3981,6 +3984,7 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
        :etfs.map(function(e){var s=DATA.etfs[e].summary;
         return {aum:s.aum,holdings:DATA.etfs[e].holdings.map(function(h){
         return {code:h.code,name:h.name,shares:h.lots*1000,weight:h.weight,close:h.close};})};});
+     var totalAum=units.reduce(function(a,u){return a+(u.aum>0?u.aum:0)},0);
      units.forEach(function(u){
        var holdings=u.holdings;
        var navEst=u.aum?u.aum*1e8:null;
@@ -3997,7 +4001,8 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
          var w=h.shares*qq.price/navEst*100;
          var r=rows[h.code]||(rows[h.code]={code:h.code,name:h.name,sector:sectors[h.code]||"",
            weight:0,prevWeight:0,pp:0,chg:qq.prev?(qq.price/qq.prev-1)*100:null});
-         r.weight+=w;r.prevWeight+=h.weight||0;r.pp=r.weight-r.prevWeight;
+         var aw=(u.aum>0&&totalAum>0)?u.aum/totalAum:0;
+         r.weight+=w*aw;r.prevWeight+=(h.weight||0)*aw;r.pp=r.weight-r.prevWeight;
        });
      });
      WCHG_LIVE={live:true,rows:Object.keys(rows).map(function(c){return rows[c]}),
