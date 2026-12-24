@@ -326,6 +326,13 @@ def main():
             print(f"ETF update failed, keep previous holdings: {e}")
             etf_info = {"error": str(e)[:200]}
         try:
+            import macd_update
+            macd_info = macd_update.main(now)
+            etf_info = etf_info or {}
+            etf_info["macd"] = macd_info
+        except Exception as e:
+            print(f"MACD scan failed, keep previous: {e}")
+        try:
             import flow_update
             flow_results = flow_update.main(now)
             etf_info = etf_info or {}
@@ -342,7 +349,7 @@ def main():
     manifest["autoUpdated"] = ["輪動圖(ROTDATA)", "個股RS(STOCKRS,成分股)", "風度(WIND)",
                                "四檔ETF持股/資金流向(19:45揭露)",
                                "資金流向百分點FLOW(19:45成交值基準/盤中前端每30秒)",
-                               "個股目錄收盤ALLS(19:45)"]
+                               "個股目錄收盤ALLS(19:45)", "MACD突破掃描MACDSCAN(19:45)"]
     manifest["snapshot"] = ["選擇權", "權證通報", "投信", "每日選股六策略", "融資借券", "個股基本面"]
     manifest["note"] = ("輪動圖/個股RS/風度由 GitHub Actions 自動更新（盤中每5分鐘、15:10、19:45），"
                         f"報價來源 {source}，{delay_note}，報價時間 {rot['intraday']['quoteTime']}。"
@@ -365,6 +372,13 @@ def main():
             "source": "成交值證交所/櫃買盤後（基準期間" + "~".join(flow.get("baseDays") or [])
                       + "）；盤中鉅亨 cnyes 成交值，前端每30秒重算"}
         manifest["files"].pop("MKTW", None)
+    except Exception:
+        pass
+    try:
+        macd = load("MACDSCAN.json")
+        manifest["files"]["MACDSCAN"] = {
+            "file": "data/MACDSCAN.json", "date": macd.get("date"),
+            "source": "證交所/櫃買盤後行情，19:45滾動（scripts/macd_update.py）"}
     except Exception:
         pass
     save("manifest.json", manifest)
