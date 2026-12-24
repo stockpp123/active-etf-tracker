@@ -1,0 +1,562 @@
+#!/usr/bin/env python3
+"""穩健出量 A/B 兩版掃描（2026-12-24 回測定版，19:45 full 模式滾動）。
+
+共同條件：收盤>MA20、MA20>MA60、60日報酬>加權、20日均成交金額≥2,000萬元、
+出量（5日均量>20日均量1.3倍）、近1月營收YoY>5%、毛利率（單季）>20%。
+A版「穩健出量2.2」：月K>40、ROE（近四季）>12%，綜合分數挑前10檔
+  （分數＝入選股內百分位：贏大盤幅度x2＋營收YoYx2＋出量倍數＋月K，滿分100）。
+B版「穩健出量高勝率」：月K>50、ROE>10%，全持有不挑前段。
+贏家延抱標記：前一交易日也在同一版入選名單者標「延抱」並計連續入選天數
+  （回測延抱為60日再平衡時仍符合續抱；每日掃描以連續入選呈現）。
+回測（2016-2026全上市櫃、60日再平衡、大盤<MA60減半、成本0.585%）：
+  A 盈虧比2.32/勝率55.63%/回撤-25.02%/年化+26.22%/約8檔；
+  B 勝率58%/盈虧比2.12/年化+25.59%/回撤-24.57%/約12檔。
+  今日名單回溯有倖存者偏差，年化高估。
+資料：證交所 MI_INDEX＋櫃買上櫃日報表（價格/量/成交金額/加權指數）、
+證交所/櫃買 openapi 月營收、公開資訊觀測站 MOPS 逐季損益/資產負債表
+（ROE＝近四季稅後淨利÷平均權益，毛利率＝單季毛利÷單季營收；
+季報以申報期限日後視為已知）。狀態存 data/ROBUSTSTATE.json 增量滾動，
+結果存 data/ROBUSTSCAN.json 近10日。抓不到保留前值並標日期，不假造。
+首次無狀態時往回抓約460曆日暖機（較慢）；本機可用 ROBUST_SEED_DIR
+指向 strategy-book 資料目錄快速種子。
+"""
+import json
+import os
+import re
+import subprocess
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timedelta, timezone
+from html.parser import HTMLParser
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA = os.path.join(ROOT, "data")
+TPE = timezone(timedelta(hours=8))
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36"
+
+
+def load(name, default=None):
+    try:
+        with open(os.path.join(DATA, name), encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def save(name, obj):
+    with open(os.path.join(DATA, name), "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+
+
+def http(url, data=None, timeout=60):
+    cmd = ["curl", "-s", "--max-time", str(timeout), "-A", UA]
+    if data:
+        cmd += ["-d", data]
+    cmd.append(url)
+    for a in range(4):
+        out = subprocess.run(cmd, capture_output=True)
+        if out.stdout:
+            return out.stdout.decode("utf-8", "ignore")
+        time.sleep(2 * (a + 1))
+    raise RuntimeError(url)
+
+
+def http_json(url, timeout=60):
+    last = None
+    for a in range(5):
+        try:
+            return json.loads(http(url, timeout=timeout))
+        except Exception as e:
+            last = e
+            time.sleep(3 * (a + 1))
+    raise last
+
+
+def num(s):
+    try:
+        return float(str(s).replace(",", "").replace("+", "").strip())
+    except Exception:
+        return 0.0
+
+
+def is_stock(code):
+    return len(code) == 4 and code.isdigit() and not code.startswith("00")
+
+
+# ---------- 每日行情 ----------
+def fetch_day(ds):
+    """{code:[name,market,close,chg,high,low,volLots,amtWan]}, taiexClose 或 None。"""
+    cache = f"/tmp/robust{ds}.json"
+    if os.path.exists(cache):
+        with open(cache, encoding="utf-8") as f:
+            d = json.load(f)
+            return d["rows"], d["taiex"]
+    tw = http_json("https://www.twse.com.tw/exchangeReport/MI_INDEX"
+                   f"?response=json&date={ds}&type=ALLBUT0999")
+    rows, taiex = {}, None
+    for t in tw.get("tables", []):
+        title = t.get("title") or ""
+        if "價格指數" in title and "證券交易所" in title:
+            for r in t.get("data", []):
+                if "發行量加權股價指數" in str(r[0]):
+                    taiex = num(r[1])
+        if "每日收盤行情" in title:
+            for r in t["data"]:
+                code = r[0]
+                if not is_stock(code):
+                    continue
+                close, diff = num(r[8]), num(r[10])
+                if not close:
+                    continue
+                sign = -1 if "green" in str(r[9]) else 1
+                prev = close - sign * diff
+                rows[code] = [r[1], "tse", close,
+                              round(sign * diff / prev * 100, 2) if prev else 0.0,
+                              num(r[6]) or close, num(r[7]) or close,
+                              round(num(r[2]) / 1000), round(num(r[4]) / 10000)]
+    if not rows:
+        return None, None
+    d = f"{ds[:4]}/{ds[4:6]}/{ds[6:]}"
+    tp = http_json("https://www.tpex.org.tw/www/zh-tw/afterTrading/otc"
+                   f"?date={d}&type=EW&response=json", timeout=90)
+    for t in tp.get("tables", []):
+        for r in t.get("data", []):
+            code = r[0]
+            if not is_stock(code):
+                continue
+            close, diff = num(r[2]), num(r[3])
+            if not close:
+                continue
+            prev = close - diff
+            rows[code] = [r[1], "tpex", close,
+                          round(diff / prev * 100, 2) if prev else 0.0,
+                          num(r[5]) or close, num(r[6]) or close,
+                          round(num(r[7]) / 1000), round(num(r[8]) / 10000)]
+    with open(cache, "w", encoding="utf-8") as f:
+        json.dump({"rows": rows, "taiex": taiex}, f, ensure_ascii=False)
+    return rows, taiex
+
+
+def apply_day(state, iso, rows, taiex):
+    """state.stocks[code]=[name,market,closes61,vols20,amts20,months24,chg,volLots]"""
+    ym = iso[:4] + iso[5:7]
+    for code, (name, market, close, chg, high, low, vol, amt) in rows.items():
+        s = state["stocks"].get(code)
+        if s is None:
+            s = [name, market, [], [], [], [], chg, vol]
+            state["stocks"][code] = s
+        s[0], s[1], s[6], s[7] = name, market, chg, vol
+        s[2] = (s[2] + [close])[-61:]
+        s[3] = (s[3] + [vol])[-20:]
+        s[4] = (s[4] + [amt])[-20:]
+        months = s[5]
+        if months and months[-1][0] == ym:
+            m = months[-1]
+            m[1] = max(m[1], high); m[2] = min(m[2], low); m[3] = close
+        else:
+            months.append([ym, high, low, close])
+            s[5] = months[-24:]
+    if taiex:
+        state["taiex"] = (state.get("taiex") or [])[-60:] + [taiex]
+    state["date"] = iso
+
+
+def seed_from_local(state, base):
+    """本機種子：strategy-book prices/*.json + taiex.json（至其最新日）。"""
+    import glob
+    tx_path = os.environ.get("ROBUST_TAIEX") or os.path.join(base, "taiex.json")
+    tx = json.load(open(tx_path)) if os.path.exists(tx_path) else None
+    uni = json.load(open(os.path.join(base, "data", "universe.json")))
+    latest = None
+    for code, name, mkt, cap in uni:
+        if not is_stock(code):
+            continue
+        fn = os.path.join(base, "data", "prices", f"{code}.json")
+        if not os.path.exists(fn):
+            continue
+        p = json.load(open(fn))
+        rows = []
+        for j, t in enumerate(p["ts"]):
+            d = datetime.fromtimestamp(t, timezone.utc) + timedelta(hours=8)
+            c = p["close"][j]
+            if not c:
+                continue
+            rows.append((d.date(), c, p["high"][j] or c, p["low"][j] or c,
+                         round((p["vol"][j] or 0) / 1000),
+                         round((p["vol"][j] or 0) * c / 10000)))
+        if len(rows) < 200:
+            continue
+        rows.sort()
+        closes = [r[1] for r in rows][-61:]
+        months = {}
+        for d, c, h, l, v, a in rows:
+            k = f"{d.year}{d.month:02d}"
+            if k in months:
+                m = months[k]; m[1] = max(m[1], h); m[2] = min(m[2], l); m[3] = c
+            else:
+                months[k] = [k, h, l, c]
+        chg = round((rows[-1][1] / rows[-2][1] - 1) * 100, 2) if len(rows) > 1 else 0
+        state["stocks"][code] = [name, "tse" if mkt == "twse" else "tpex", closes,
+                                 [r[4] for r in rows][-20:], [r[5] for r in rows][-20:],
+                                 [months[k] for k in sorted(months)][-24:], chg, rows[-1][4]]
+        latest = max(latest, rows[-1][0]) if latest else rows[-1][0]
+    if tx and latest:
+        seen = {}
+        for t, c in zip(tx["ts"], tx["close"]):
+            d = (datetime.fromtimestamp(t, timezone.utc) + timedelta(hours=8)).date()
+            if d <= latest:
+                seen[d] = c
+        state["taiex"] = [seen[d] for d in sorted(seen)][-61:]
+    state["date"] = latest.isoformat() if latest else None
+    print(f"robust seed local: {len(state['stocks'])} stocks to {state['date']}")
+    return state
+
+
+# ---------- 基本面 ----------
+def fetch_revenue():
+    """{code: yoyPct}, 資料年月字串。證交所/櫃買 openapi 最新月營收。"""
+    out, ym = {}, None
+    for url in ["https://openapi.twse.com.tw/v1/opendata/t187ap05_L",
+                "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O"]:
+        data = http_json(url, timeout=90)
+        for r in data:
+            code = r.get("公司代號", "")
+            if is_stock(code):
+                out[code] = num(r.get("營業收入-去年同月增減(%)"))
+                ym = r.get("資料年月") or ym
+    if len(out) < 1000:
+        raise RuntimeError(f"revenue coverage {len(out)}")
+    return out, ym
+
+
+class TableParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.tables, self._t, self._r, self._c = [], None, None, None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "table":
+            self._t = []
+        elif tag == "tr" and self._t is not None:
+            self._r = []
+        elif tag in ("td", "th") and self._r is not None:
+            self._c = []
+
+    def handle_data(self, data):
+        if self._c is not None:
+            self._c.append(data.strip())
+
+    def handle_endtag(self, tag):
+        if tag in ("td", "th") and self._c is not None:
+            self._r.append("".join(self._c)); self._c = None
+        elif tag == "tr" and self._r is not None:
+            if self._r:
+                self._t.append(self._r)
+            self._r = None
+        elif tag == "table" and self._t is not None:
+            self.tables.append(self._t); self._t = None
+
+
+def mops_quarter(ep, mkt, roc_year, q):
+    """MOPS 逐季表 → {code: {欄位: 值}}（一般產業表優先，多表合併）。"""
+    data = (f"encodeURIComponent=1&step=1&firstin=1&off=1&isQuery=Y"
+            f"&TYPEK={mkt}&year={roc_year}&season={q:02d}")
+    html = http(f"https://mopsov.twse.com.tw/mops/web/{ep}", data=data, timeout=120)
+    p = TableParser(); p.feed(html)
+    out = {}
+    for t in p.tables:
+        if len(t) < 2:
+            continue
+        head = t[0]
+        ci = [i for i, c in enumerate(head) if "代號" in c]
+        if not ci:
+            continue
+        for row in t[1:]:
+            if len(row) <= ci[0]:
+                continue
+            code = row[ci[0]].strip()
+            if not is_stock(code):
+                continue
+            rec = out.setdefault(code, {})
+            for i, h in enumerate(head):
+                if i < len(row) and h and h not in rec:
+                    rec[h] = row[i]
+    return out
+
+
+def known_quarter(today):
+    """申報期限已過的最新季 (year,q)：Q1 5/15、Q2 8/14、Q3 11/14、Q4 次年3/31。"""
+    y = today.year
+    for (yy, q, dl) in [(y, 3, date(y, 11, 14)), (y, 2, date(y, 8, 14)),
+                        (y, 1, date(y, 5, 15)), (y - 1, 4, date(y, 3, 31)),
+                        (y - 1, 3, date(y - 1, 11, 14))]:
+        if today >= dl:
+            return yy, q
+    return y - 1, 3
+
+
+def prev_q(y, q, n=1):
+    for _ in range(n):
+        q -= 1
+        if q == 0:
+            y, q = y - 1, 4
+    return y, q
+
+
+def fetch_financials(today):
+    """{code:[roePct, gmPct]}, 季別字串。ROE近四季、毛利率單季。"""
+    y, q = known_quarter(today)
+    quarters = {(y, q), prev_q(y, q), (y - 1, q), (y - 1, 4), prev_q(y, q, 4)}
+    inc, bs = {}, {}
+    jobs = []
+    for (yy, qq) in sorted(quarters):
+        for mkt in ("sii", "otc"):
+            jobs.append(("inc", mkt, yy, qq))
+            jobs.append(("bs", mkt, yy, qq))
+
+    def run(job):
+        kind, mkt, yy, qq = job
+        ep = "ajax_t163sb04" if kind == "inc" else "ajax_t163sb05"
+        try:
+            return job, mops_quarter(ep, mkt, yy - 1911, qq)
+        except Exception as e:
+            print(f"MOPS {job} failed: {e}")
+            return job, {}
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        for (kind, mkt, yy, qq), table in ex.map(run, jobs):
+            (inc if kind == "inc" else bs).setdefault((yy, qq), {}).update(table)
+
+    def pick(rec, names):
+        if not rec:
+            return None
+        for n in names:
+            if n in rec:
+                v = num(rec[n])
+                return v
+        for k, v in rec.items():
+            if any(n in k for n in names):
+                return num(v)
+        return None
+
+    def cum(yq, code, names):
+        return pick(inc.get(yq, {}).get(code), names)
+
+    out = {}
+    codes = set(inc.get((y, q), {})) | set(bs.get((y, q), {}))
+    for code in codes:
+        rev_c = cum((y, q), code, ["營業收入"])
+        gross_c = cum((y, q), code, ["營業毛利（毛損）淨額", "營業毛利（毛損）"])
+        net_c = cum((y, q), code, ["本期淨利（損）", "本期稅後淨利（淨損）", "本期淨利（淨損）"])
+        gm = None
+        if rev_c and gross_c is not None:
+            if q == 1:
+                gm = gross_c / rev_c * 100 if rev_c > 0 else None
+            else:
+                pr = cum(prev_q(y, q), code, ["營業收入"])
+                pg = cum(prev_q(y, q), code, ["營業毛利（毛損）淨額", "營業毛利（毛損）"])
+                if pr is not None and pg is not None and rev_c - pr > 0:
+                    gm = (gross_c - pg) / (rev_c - pr) * 100
+        roe = None
+        if net_c is not None:
+            if q == 4:
+                ttm = net_c
+            else:
+                prev_full = cum((y - 1, 4), code, ["本期淨利（損）", "本期稅後淨利（淨損）", "本期淨利（淨損）"])
+                prev_same = cum((y - 1, q), code, ["本期淨利（損）", "本期稅後淨利（淨損）", "本期淨利（淨損）"])
+                ttm = net_c + prev_full - prev_same if None not in (prev_full, prev_same) else None
+            eq = pick(bs.get((y, q), {}).get(code), ["權益總計", "權益總額"])
+            eq4 = pick(bs.get(prev_q(y, q, 4), {}).get(code), ["權益總計", "權益總額"])
+            if ttm is not None and eq and eq > 0:
+                avg = (eq + eq4) / 2 if eq4 and eq4 > 0 else eq
+                roe = ttm / avg * 100
+        if roe is not None or gm is not None:
+            out[code] = [round(roe, 2) if roe is not None else None,
+                         round(gm, 2) if gm is not None else None]
+    if len(out) < 800:
+        raise RuntimeError(f"financials coverage {len(out)}")
+    return out, f"{y}Q{q}"
+
+
+# ---------- 掃描 ----------
+def month_k(months, cur_ym):
+    """上月完成月K（KD 9,3,3，遞迴自存檔月份）。"""
+    done = [m for m in months if m[0] < cur_ym]
+    if len(done) < 3:
+        return None
+    K = D = 50.0
+    for t, m in enumerate(done):
+        win = done[max(0, t - 8):t + 1]
+        h9 = max(x[1] for x in win); l9 = min(x[2] for x in win); c = m[3]
+        rsv = 50.0 if h9 <= l9 else (c - l9) / (h9 - l9) * 100
+        K = 2 / 3 * K + 1 / 3 * rsv
+        D = 2 / 3 * D + 1 / 3 * K
+    return K
+
+
+def pct_ranks(vals):
+    order = sorted(range(len(vals)), key=lambda i: vals[i])
+    ranks = [0.0] * len(vals)
+    for r, i in enumerate(order):
+        ranks[i] = r / max(len(vals) - 1, 1)
+    return ranks
+
+
+def scan_day(state, iso, rev, fin, prev_day):
+    taiex = state.get("taiex") or []
+    tx_ret60 = taiex[-1] / taiex[-61] - 1 if len(taiex) >= 61 and taiex[-61] else None
+    cur_ym = iso[:4] + iso[5:7]
+    cand = []
+    for code, s in state["stocks"].items():
+        name, market, closes, vols, amts, months, chg, vol = s
+        if len(closes) < 61 or len(vols) < 20 or tx_ret60 is None:
+            continue
+        close = closes[-1]
+        ma20 = sum(closes[-20:]) / 20
+        ma60 = sum(closes[-60:]) / 60
+        if not (close > ma20 and ma20 > ma60):
+            continue
+        ret60 = close / closes[-61] - 1
+        rs_pp = (ret60 - tx_ret60) * 100
+        if rs_pp <= 0:
+            continue
+        amt20 = sum(amts[-20:]) / 20  # 萬元
+        if amt20 < 2000:
+            continue
+        vol5 = sum(vols[-5:]) / 5
+        vol20 = sum(vols[-20:]) / 20
+        vr5 = vol5 / vol20 if vol20 else 0
+        if vr5 <= 1.3:
+            continue
+        rev_yoy = rev.get(code)
+        if rev_yoy is None or rev_yoy <= 5:
+            continue
+        roe, gm = fin.get(code, [None, None])
+        if gm is None or gm <= 20 or roe is None:
+            continue
+        mk = month_k(months, cur_ym)
+        if mk is None:
+            continue
+        cand.append({
+            "code": code, "name": name, "market": market, "close": close,
+            "changePct": chg, "volumeLots": vol,
+            "rsPp": round(rs_pp, 2), "revYoy": round(rev_yoy, 2),
+            "roe": roe, "gm": gm, "monthK": round(mk, 1),
+            "volRatio5": round(vr5, 2), "amt20Yi": round(amt20 / 10000, 2),
+            "_rs": rs_pp, "_rev": rev_yoy, "_vr": vr5, "_mk": mk,
+        })
+
+    def build(items, prev_items):
+        if items:
+            r_rs = pct_ranks([x["_rs"] for x in items])
+            r_rev = pct_ranks([x["_rev"] for x in items])
+            r_vr = pct_ranks([x["_vr"] for x in items])
+            r_mk = pct_ranks([x["_mk"] for x in items])
+            for i, x in enumerate(items):
+                x["score"] = round((2 * r_rs[i] + 2 * r_rev[i] + r_vr[i] + r_mk[i]) / 6 * 100, 1)
+        prev = {x["code"]: x for x in (prev_items or [])}
+        for x in items:
+            p = prev.get(x["code"])
+            x["extend"] = bool(p)
+            x["streak"] = (p.get("streak", 1) + 1) if p else 1
+            for k in ("_rs", "_rev", "_vr", "_mk"):
+                x.pop(k, None)
+        items.sort(key=lambda x: -x["score"])
+        return items
+
+    a_all = [dict(x) for x in cand if x["_mk"] > 40 and x["roe"] > 12]
+    b_all = [dict(x) for x in cand if x["_mk"] > 50 and x["roe"] > 10]
+    prev_a = (prev_day or {}).get("a", {}).get("items")
+    prev_b = (prev_day or {}).get("b", {}).get("items")
+    a_items = build(a_all, prev_a)[:10]
+    b_items = build(b_all, prev_b)
+    return {
+        "date": iso, "universeCount": len(state["stocks"]),
+        "a": {"qualCount": len(a_all), "items": a_items},
+        "b": {"qualCount": len(b_all), "items": b_items},
+    }
+
+
+def main(now=None):
+    now = now or datetime.now(TPE)
+    state = load("ROBUSTSTATE.json") or {"date": None, "stocks": {}, "taiex": []}
+    scan = load("ROBUSTSCAN.json") or {"date": None, "days": []}
+    if not state["stocks"] and os.environ.get("ROBUST_SEED_DIR"):
+        state = seed_from_local(state, os.environ["ROBUST_SEED_DIR"])
+    end = now.date()
+    if state["date"]:
+        start = datetime.strptime(state["date"], "%Y-%m-%d").date() + timedelta(days=1)
+    else:
+        start = end - timedelta(days=460)
+    todo, d = [], start
+    while d <= end:
+        if d.weekday() < 5 and not (d == end and now.hour < 15):
+            todo.append(d)
+        d += timedelta(days=1)
+    if len(todo) > 3:
+        def _fetch(dd):
+            try:
+                return fetch_day(dd.strftime("%Y%m%d"))
+            except Exception:
+                return None, None
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            list(ex.map(_fetch, todo))
+    fetched = []
+    for d in todo:
+        iso = d.isoformat()
+        if iso == state["date"]:
+            continue
+        try:
+            rows, taiex = fetch_day(d.strftime("%Y%m%d"))
+        except Exception as e:
+            print(f"robust fetch {iso} failed: {e}")
+            rows = None
+        if rows:
+            apply_day(state, iso, rows, taiex)
+            fetched.append(iso)
+    if not state["date"]:
+        print("robust: no price data, keep previous")
+        return {"date": None, "fetched": []}
+    # 基本面：營收每月、財報每季；快取在 state，過期才抓，抓不到用舊值標日期
+    fund = state.get("fund") or {}
+    try:
+        rev, rev_ym = fetch_revenue()
+        fund["rev"], fund["revYm"] = rev, rev_ym
+    except Exception as e:
+        print(f"robust revenue failed, keep previous: {e}")
+    fin_stale = (not fund.get("fin") or
+                 fund.get("finQuarter") != "%dQ%d" % known_quarter(now.date()) or
+                 (now.date() - datetime.strptime(fund.get("finDate", "2000-01-01"), "%Y-%m-%d").date()).days > 14)
+    if fin_stale:
+        try:
+            fin, fin_q = fetch_financials(now.date())
+            fund["fin"], fund["finQuarter"] = fin, fin_q
+            fund["finDate"] = now.date().isoformat()
+        except Exception as e:
+            print(f"robust financials failed, keep previous: {e}")
+    state["fund"] = fund
+    save("ROBUSTSTATE.json", state)
+    if not fund.get("rev") or not fund.get("fin"):
+        print("robust: fundamentals unavailable, keep previous scan")
+        return {"date": scan.get("date"), "fetched": fetched}
+    days = {d["date"]: d for d in scan.get("days", [])}
+    prev_day = days.get(max([k for k in days if k < state["date"]], default=None))
+    if state["date"] not in days or fetched:
+        day = scan_day(state, state["date"], fund["rev"], fund["fin"], prev_day)
+        day["revYm"] = fund.get("revYm")
+        day["finQuarter"] = fund.get("finQuarter")
+        days[state["date"]] = day
+    recent = [days[k] for k in sorted(days)][-10:]
+    recent.reverse()
+    save("ROBUSTSCAN.json", {"date": state["date"], "days": recent})
+    today = recent[0]
+    print(f"robust scan date={state['date']} fetched={len(fetched)} "
+          f"A qual={today['a']['qualCount']} top10={[p['code'] for p in today['a']['items']]} "
+          f"B={len(today['b']['items'])} {[p['code'] for p in today['b']['items']]} "
+          f"revYm={fund.get('revYm')} fin={fund.get('finQuarter')}")
+    return {"date": state["date"], "fetched": fetched,
+            "a": [p["code"] for p in today["a"]["items"]],
+            "b": [p["code"] for p in today["b"]["items"]]}
+
+
+if __name__ == "__main__":
+    main()

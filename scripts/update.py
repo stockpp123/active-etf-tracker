@@ -333,6 +333,13 @@ def main():
         except Exception as e:
             print(f"MACD scan failed, keep previous: {e}")
         try:
+            import robust_update
+            robust_info = robust_update.main(now)
+            etf_info = etf_info or {}
+            etf_info["robust"] = robust_info
+        except Exception as e:
+            print(f"ROBUST scan failed, keep previous: {e}")
+        try:
             import flow_update
             flow_results = flow_update.main(now)
             etf_info = etf_info or {}
@@ -349,8 +356,9 @@ def main():
     manifest["autoUpdated"] = ["輪動圖(ROTDATA)", "個股RS(STOCKRS,成分股)", "風度(WIND)",
                                "四檔ETF持股/資金流向(19:45揭露)",
                                "資金流向百分點FLOW(19:45成交值基準/盤中前端每30秒)",
-                               "個股目錄收盤ALLS(19:45)", "MACD突破掃描MACDSCAN(19:45)"]
-    manifest["snapshot"] = ["選擇權", "權證通報", "投信", "每日選股六策略", "融資借券", "個股基本面"]
+                               "個股目錄收盤ALLS(19:45)", "MACD突破掃描MACDSCAN(19:45)",
+                               "穩健出量A/B掃描ROBUSTSCAN(19:45)"]
+    manifest["snapshot"] = ["選擇權", "權證通報", "投信", "每日選股六策略(MACD/穩健出量除外)", "融資借券", "個股基本面"]
     manifest["note"] = ("輪動圖/個股RS/風度由 GitHub Actions 自動更新（盤中每5分鐘、15:10、19:45），"
                         f"報價來源 {source}，{delay_note}，報價時間 {rot['intraday']['quoteTime']}。"
                         "四檔 ETF 持股於 19:45 抓各投信官網揭露更新（15:10/盤中不覆蓋，保留前一揭露並標日期）；"
@@ -372,6 +380,13 @@ def main():
             "source": "成交值證交所/櫃買盤後（基準期間" + "~".join(flow.get("baseDays") or [])
                       + "）；盤中鉅亨 cnyes 成交值，前端每30秒重算"}
         manifest["files"].pop("MKTW", None)
+    except Exception:
+        pass
+    try:
+        robust = load("ROBUSTSCAN.json")
+        manifest["files"]["ROBUSTSCAN"] = {
+            "file": "data/ROBUSTSCAN.json", "date": robust.get("date"),
+            "source": "證交所/櫃買盤後行情+月營收+MOPS逐季財報，19:45滾動（scripts/robust_update.py）"}
     except Exception:
         pass
     try:
