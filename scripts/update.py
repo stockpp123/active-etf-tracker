@@ -9,7 +9,8 @@
             投信/權證/持股不更新（保留快照並標日期）。
   full      19:45 完整版：同上並把結果滾動為新 baseline。
 
-報價來源：證交所 MIS（近即時）優先，失敗改 Yahoo Finance（延遲約15-20分鐘）。
+報價來源：證交所 MIS（近即時）優先，失敗改鉅亨 cnyes（近即時，實測延遲數秒至1分鐘），
+再失敗改 Yahoo Finance（延遲約15-20分鐘）。
 抓不到或覆蓋不足時不寫入，保留前值，絕不顯示 0 或假資料。
 其餘頁籤（持股/投信/選擇權/權證/六策略/融資）目前為快照，見 manifest 說明。
 """
@@ -87,6 +88,34 @@ def quotes_mis(codes, mmap):
     return out
 
 
+def quotes_cnyes(codes, mmap):
+    """鉅亨公開報價 API。回傳 {code: {price, prev, date, time, ts}}，含指數 t00/o00。
+
+    symbol 格式 TWS:<代號>:STOCK、指數 TWS:TSE01:INDEX / TWS:OTC01:INDEX；
+    欄位 6=最新價、21=昨收、200007=報價時間 epoch 秒。實測延遲數秒至約1分鐘。
+    """
+    sym_map = {"TWS:TSE01:INDEX": "t00", "TWS:OTC01:INDEX": "o00"}
+    syms = list(sym_map) + [f"TWS:{c}:STOCK" for c in codes]
+    out = {}
+    for i in range(0, len(syms), 100):
+        chunk = syms[i:i + 100]
+        url = "https://ws.api.cnyes.com/ws/api/v1/quote/quotes/" + ",".join(chunk)
+        data = http_json(url, timeout=20)
+        for row in data.get("data", []):
+            sym = row.get("0") or ""
+            code = sym_map.get(sym) or (sym.split(":")[1] if sym.count(":") == 2 else None)
+            price, ts = row.get("6"), row.get("200007")
+            if not code or not price:
+                continue
+            dt = datetime.fromtimestamp(ts, TPE) if ts else None
+            out[code] = {"price": float(price),
+                         "prev": float(row["21"]) if row.get("21") else None,
+                         "date": dt.strftime("%Y%m%d") if dt else None,
+                         "time": dt.strftime("%H:%M:%S") if dt else None,
+                         "ts": ts}
+    return out
+
+
 def quotes_yahoo(codes, mmap):
     def one(sym_code):
         sym, code = sym_code
@@ -154,6 +183,17 @@ def main():
         print("MIS failed:", e)
     if not source:
         try:
+            quotes = quotes_cnyes(codes, mmap)
+            if "t00" in quotes and len(quotes) > len(codes) * 0.5:
+                ts = quotes["t00"].get("ts")
+                delay = max(0, int(now.timestamp() - ts)) if ts else None
+                source = "鉅亨 cnyes"
+                delay_note = (f"近即時（加權報價延遲約{delay}秒）" if delay is not None
+                              else "近即時（來源時間見 quoteTime）")
+        except Exception as e:
+            print("cnyes failed:", e)
+    if not source:
+        try:
             quotes = quotes_yahoo(codes, mmap)
             if "t00" in quotes and len(quotes) > len(codes) * 0.5:
                 source, delay_note = "Yahoo Finance", "延遲約15-20分鐘"
@@ -214,7 +254,8 @@ def main():
     rot["date"] = qdate
     rot["intraday"] = {
         "covered": covered, "total": len(codes),
-        "delayMinutes": None, "delaySeconds": None,
+        "delayMinutes": None,
+        "delaySeconds": (max(0, int(now.timestamp() - idx["ts"])) if idx.get("ts") else None),
         "finalDate": base_rot["date"],
         "mode": "intraday" if mode == "intraday" else "closeEstimate",
         "quoteTime": f"{qdate} {idx.get('time') or ''}".strip(),
@@ -252,6 +293,13 @@ def main():
         wind["series"]["otc"] = rows_o
         wind["otc"] = sum_o
     wind["date"] = qdate
+    wind["intraday"] = {
+        "mode": "intraday" if mode == "intraday" else "closeEstimate",
+        "source": source, "delayNote": delay_note,
+        "quoteTime": f"{qdate} {idx.get('time') or ''}".strip(),
+        "otcQuoteTime": (f"{qdate} {quotes['o00'].get('time') or ''}".strip()
+                         if "o00" in quotes else None),
+    }
     if mode != "intraday":
         hist = [h for h in wind["history"] if h["d"] != qdate[5:]]
         hist.append({"d": qdate[5:], "o": wind["otc"]["state"], "os": wind["otc"]["score"],

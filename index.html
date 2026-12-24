@@ -912,11 +912,15 @@ function windChartSVG(){
   }
   return s+"</svg>";
 }
-function windCard(x,title,role){
+function windCard(x,title,role,idx){
   var st=WSTATE[x.state],above=x.close>=x.ma20,rising=x.hist>x.histPrev;
+  var live=WIND.live||WIND.intraday;
+  var qtime=live?(idx==="otc"?(live.otcQuoteTime||live.quoteTime):live.quoteTime):null;
+  var priceLab=live&&live.mode!=="closeEstimate"?("盤中（"+(qtime||WIND.date)+"）")
+    :live?("收盤估算（"+WIND.date+"）"):("收盤（"+WIND.date+"）");
   return '<div class="card"><h3 style="margin:0;font-size:17px">'+title+' <span class="dim" style="font-size:13.5px;font-weight:500">'+role+'</span></h3>'+
    '<div class="windstate" style="color:'+st.c+'">'+x.state+' <span style="font-size:16px;color:var(--dim);font-weight:600">風力分數 <b class="num" style="color:var(--text)">'+fmt(x.score,1)+'</b> / 100</span></div>'+
-   '<div class="kv"><span>收盤（'+WIND.date+'）</span><b class="num">'+fmt(x.close,2)+'</b></div>'+
+   '<div class="kv"><span>'+priceLab+'</span><b class="num">'+fmt(x.close,2)+'</b></div>'+
    '<div class="kv"><span>20 日均線（月線）</span><b class="num">'+fmt(x.ma20,2)+'</b></div>'+
    '<div class="kv"><span>距 20MA</span><b class="num '+cls(x.dist)+'">'+signed(x.dist,2)+'%</b></div>'+
    '<div class="kv"><span>通道上緣／下緣（20MA ±2%）</span><b class="num">'+fmt(x.ma20*1.02,2)+' ／ '+fmt(x.ma20*0.98,2)+'</b></div>'+
@@ -928,8 +932,14 @@ function windCard(x,title,role){
 }
 function windSection(){
   var o=WIND.otc,t=WIND.taiex,H=WIND.history;
+  var live=WIND.live||WIND.intraday;
+  var sub=live&&live.mode!=="closeEstimate"
+    ? '盤中近即時估算：報價 <b class="num">'+(live.quoteTime||WIND.date)+'</b>（'+(live.source||"")+'，'+(live.delayNote||"")+'），瀏覽器每 30 秒自動更新指針；收盤後以正式值為準。'
+    : live
+    ? '資料截至 <b class="num">'+WIND.date+'</b> 收盤估算（'+(live.source||"")+'，報價 '+(live.quoteTime||"")+'），待官方定案。'
+    : '資料截至 <b class="num">'+WIND.date+'</b> 收盤正式值（發布時快照，非即時）。';
   var h='<h2>台股市場行情・風度指標</h2>'+
-   '<div class="sub">資料截至 <b class="num">'+WIND.date+'</b> 收盤正式值（發布時快照，非即時）。櫃買為主、加權為輔：指數站上 20 日均線（月線）通道上緣（+2%）為強風循環、跌破下緣（−2%）為無風循環、通道內為循環交界；當日風度再看 MACD 柱狀體比前一交易日升或降，判定強風／亂流／陣風／無風。</div>';
+   '<div class="sub">'+sub+'櫃買為主、加權為輔：指數站上 20 日均線（月線）通道上緣（+2%）為強風循環、跌破下緣（−2%）為無風循環、通道內為循環交界；當日風度再看 MACD 柱狀體比前一交易日升或降，判定強風／亂流／陣風／無風。</div>';
   function cycColor(c){return c==="強風循環"?"#f6465d":c==="無風循環"?"#1fc98b":"#94a3b8"}
   h+='<div class="windbig">'+
    '<div class="winddir"><div class="lab">行情大方向・櫃買指數風度循環（主）</div><div class="st" style="color:'+cycColor(o.cycle)+'">'+o.cycle+' <small>當日'+o.state+'・連續第 '+o.streak+' 天・風力 '+fmt(o.score,1)+'</small></div></div>'+
@@ -953,7 +963,7 @@ function windSection(){
        '<span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:rgba(31,201,139,.5);margin-right:4px;vertical-align:-1px"></span>無風</span></div>'+
      '<div class="legend"><span style="color:#eef2f8">━ 指數</span><span style="color:#f5b301">━ 20 日均線</span><span style="color:#94a3b8">┄ 通道（均線 ±2%）</span></div></div>';
   }
-  h+='<div class="grid">'+windCard(o,"櫃買指數","主指標")+windCard(t,"加權指數","輔助參考")+"</div>";
+  h+='<div class="grid">'+windCard(o,"櫃買指數","主指標","otc")+windCard(t,"加權指數","輔助參考","taiex")+"</div>";
   var last20=H.slice(-20);
   function strip(key){
     return '<div class="strip">'+last20.map(function(x){
@@ -3716,6 +3726,7 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
      return Promise.all(jobs).then(function(){
        try{if(typeof windCalcCache!=="undefined")windCalcCache={};render()}catch(e){document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:center\">資料載入失敗，請重新整理</div>"}
        badge("GitHub 資料更新："+(meta.updatedAt||"")+(meta.mode?"（"+meta.mode+"）":""));
+       if(window.__windLiveTick)window.__windLiveTick();
      });
    }).catch(function(){});
  }
@@ -3726,6 +3737,92 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
  },5*60*1000);
 })();
 
+</script>
+<script>
+/* 風度圖盤中近即時：瀏覽器每30秒抓鉅亨指數報價（CORS 允許、實測延遲數秒至1分鐘），
+   以與 scripts/update.py wind_summary 相同公式重算（只換今日指數值）。
+   抓不到/非盤中/報價太舊時保留 data/WIND.json 原值並維持其標示，不顯示假即時。 */
+(function(){
+ var URL="https://ws.api.cnyes.com/ws/api/v1/quote/quotes/TWS:TSE01:INDEX,TWS:OTC01:INDEX";
+ var base=null,baseKey=null,lastOk=null;
+ function tpeNow(){
+   var p=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Taipei",weekday:"short",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(new Date());
+   var o={};p.forEach(function(x){o[x.type]=x.value});
+   return {date:o.year+"-"+o.month+"-"+o.day,mins:(+o.hour%24)*60+(+o.minute),
+           weekday:["Mon","Tue","Wed","Thu","Fri"].indexOf(o.weekday)>=0};
+ }
+ function fmtTPE(ts){
+   var p=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Taipei",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}).formatToParts(new Date(ts*1000));
+   var o={};p.forEach(function(x){o[x.type]=x.value});
+   return o.year+"-"+o.month+"-"+o.day+" "+String(+o.hour%24).padStart(2,"0")+":"+o.minute+":"+o.second;
+ }
+ function summary(rows,close,dateIso){
+   var r=rows.filter(function(x){return x[0]!==dateIso}).concat([[dateIso,close]]);
+   var closes=r.map(function(x){return x[1]});
+   var last20=closes.slice(-20),ma20=last20.reduce(function(a,b){return a+b},0)/last20.length;
+   var dist=(close/ma20-1)*100;
+   function ema(vals,n){var k=2/(n+1),e=vals[0],out=[e];
+     for(var i=1;i<vals.length;i++){e=vals[i]*k+e*(1-k);out.push(e)}return out}
+   var e12=ema(closes,12),e26=ema(closes,26);
+   var dif=closes.map(function(_,i){return e12[i]-e26[i]}),dea=ema(dif,9);
+   var hist=dif[dif.length-1]-dea[dea.length-1],histPrev=dif[dif.length-2]-dea[dea.length-2];
+   var above=close>=ma20,rising=hist>histPrev;
+   return {rows:r,sum:{date:dateIso,close:Math.round(close*100)/100,ma20:Math.round(ma20*100)/100,
+     dist:Math.round(dist*100)/100,hist:Math.round(hist*100)/100,histPrev:Math.round(histPrev*100)/100,
+     state:above?(rising?"強風":"亂流"):(rising?"陣風":"無風"),
+     score:Math.round(Math.max(0,Math.min(100,50+8.5*dist))),streak:1,
+     cycle:dist>=2?"強風循環":dist<=-2?"無風循環":"循環交界"}};
+ }
+ function streak(hist,key,state,dateIso){
+   var h=(hist||[]).filter(function(x){return x.d!==dateIso.slice(5)}),n=1;
+   for(var i=h.length-1;i>=0&&h[i][key]===state;i--)n++;
+   return n;
+ }
+ function tick(){
+   var now=tpeNow();
+   if(!now.weekday||now.mins<9*60||now.mins>13*60+35)return;
+   if(typeof WIND==="undefined"||!WIND||!WIND.series)return;
+   fetch(URL,{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(d){
+     if(!d||!d.data)return;
+     var q={};d.data.forEach(function(x){q[x["0"]]=x});
+     var t=q["TWS:TSE01:INDEX"],o=q["TWS:OTC01:INDEX"];
+     if(!t||!t["6"]||!t["200007"])return;
+     var ageSec=Math.floor(Date.now()/1000)-t["200007"];
+     if(ageSec>900)return; /* 報價逾15分鐘視為過舊，保留原值 */
+     var qtime=fmtTPE(t["200007"]),qdate=qtime.slice(0,10);
+     if(qdate!==now.date)return; /* 非今日報價（假日/盤前）不套用 */
+     /* 以目前 WIND 的 series 為基準（Actions 已更新者含今日列，summary 會換掉今日值） */
+     var key=WIND.date+"|"+(WIND.series.taiex.length);
+     if(!base||baseKey!==key||base.date>qdate){base=JSON.parse(JSON.stringify(WIND));baseKey=key;}
+     if(base.date>qdate)return;
+     var w=JSON.parse(JSON.stringify(base));
+     var st=summary(base.series.taiex,+t["6"],qdate);
+     w.series.taiex=st.rows;w.taiex=st.sum;
+     w.taiex.streak=streak(base.history,"t",st.sum.state,qdate);
+     var otime=null;
+     if(o&&o["6"]&&o["200007"]){
+       otime=fmtTPE(o["200007"]);
+       if(otime.slice(0,10)===qdate){
+         var so=summary(base.series.otc,+o["6"],qdate);
+         w.series.otc=so.rows;w.otc=so.sum;
+         w.otc.streak=streak(base.history,"o",so.sum.state,qdate);
+       }else otime=null;
+     }
+     w.date=qdate;
+     w.live={mode:"intraday",source:"鉅亨 cnyes",quoteTime:qtime,otcQuoteTime:otime,
+             delayNote:"加權報價延遲約"+Math.max(0,ageSec)+"秒"};
+     delete w.intraday;
+     window.WIND=w;lastOk=qtime;
+     try{windCalcCache={}}catch(e){}
+     if(typeof state!=="undefined"&&state.view==="home"){
+       var y=window.scrollY;render();window.scrollTo(0,y);
+     }
+   }).catch(function(){/* 抓不到保留 WIND 原值與其日期標示 */});
+ }
+ window.__windLiveTick=tick;
+ tick();
+ setInterval(tick,30000);
+})();
 </script>
 </body>
 </html>
