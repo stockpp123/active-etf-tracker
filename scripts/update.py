@@ -357,7 +357,7 @@ def main():
                                "四檔ETF持股/資金流向(19:45揭露)",
                                "資金流向百分點FLOW(19:45成交值基準/盤中前端每30秒)",
                                "個股目錄收盤ALLS(19:45)", "MACD突破掃描MACDSCAN(19:45)",
-                               "穩健出量A/B掃描ROBUSTSCAN(19:45)"]
+                               "穩健出量A/B/C掃描ROBUSTSCAN(19:45)"]
     manifest["snapshot"] = ["選擇權", "權證通報", "投信", "每日選股六策略(MACD/穩健出量除外)", "融資借券", "個股基本面"]
     manifest["note"] = ("輪動圖/個股RS/風度由 GitHub Actions 自動更新（盤中每5分鐘、15:10、19:45），"
                         f"報價來源 {source}，{delay_note}，報價時間 {rot['intraday']['quoteTime']}。"

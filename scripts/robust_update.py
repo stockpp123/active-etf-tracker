@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
-"""穩健出量 A/B 兩版掃描（2026-12-24 回測定版，19:45 full 模式滾動）。
+"""穩健出量 A/B/C 三版掃描（2026-12-24 回測定版，19:45 full 模式滾動）。
 
 共同條件：收盤>MA20、MA20>MA60、60日報酬>加權、20日均成交金額≥2,000萬元、
 出量（5日均量>20日均量1.3倍）、近1月營收YoY>5%、毛利率（單季）>20%。
 A版「穩健出量2.2」：月K>40、ROE（近四季）>12%，綜合分數挑前10檔
   （分數＝入選股內百分位：贏大盤幅度x2＋營收YoYx2＋出量倍數＋月K，滿分100）。
 B版「穩健出量高勝率」：月K>50、ROE>10%，全持有不挑前段。
+C版「穩健出量2.5」：同A版條件與前10檔，出場加寬限延抱——掉出名單但
+  自入選以來漲>20%者多抱一期（每日掃描以續列標「寬限延抱」呈現，
+  最多續列60個掃描日；回測為60日到期不再入選時寬限一期）。
 贏家延抱標記：前一交易日也在同一版入選名單者標「延抱」並計連續入選天數
   （回測延抱為60日再平衡時仍符合續抱；每日掃描以連續入選呈現）。
 回測（2016-2026全上市櫃、60日再平衡、大盤<MA60減半、成本0.585%）：
   A 盈虧比2.32/勝率55.63%/回撤-25.02%/年化+26.22%/約8檔；
-  B 勝率58%/盈虧比2.12/年化+25.59%/回撤-24.57%/約12檔。
+  B 勝率58%/盈虧比2.12/年化+25.59%/回撤-24.57%/約12檔；
+  C 勝率54.51%/盈虧比2.54/年化+25.07%/回撤-25.02%/約9檔
+  （搜尋88變體挑最佳，有過度配適風險）。
   今日名單回溯有倖存者偏差，年化高估。
 資料：證交所 MI_INDEX＋櫃買上櫃日報表（價格/量/成交金額/加權指數）、
 證交所/櫃買 openapi 月營收、公開資訊觀測站 MOPS 逐季損益/資產負債表
@@ -469,10 +474,54 @@ def scan_day(state, iso, rev, fin, prev_day):
     prev_b = (prev_day or {}).get("b", {}).get("items")
     a_items = build(a_all, prev_a)[:10]
     b_items = build(b_all, prev_b)
+    # C版「穩健出量2.5」：同A版前10檔＋寬限延抱。入選價沿用前一日C版
+    # （舊資料無C版時用前一日A版收盤近似，單日漲幅不可能>20%不會誤觸發）。
+    prev_c = (prev_day or {}).get("c", {}).get("items") or prev_a or []
+    prev_c_map = {x["code"]: x for x in prev_c}
+    c_items, a_codes = [], {x["code"] for x in a_items}
+    for x in a_items:
+        y = dict(x)
+        p = prev_c_map.get(y["code"])
+        if p and not p.get("grace"):
+            y["entryClose"] = p.get("entryClose") or p["close"]
+            y["entryDate"] = p.get("entryDate") or (prev_day or {}).get("date")
+        else:
+            y["entryClose"], y["entryDate"] = y["close"], iso
+        y["gainPct"] = round((y["close"] / y["entryClose"] - 1) * 100, 2)
+        y["grace"] = False
+        y["graceDays"] = 0
+        c_items.append(y)
+    grace = []
+    for p in prev_c:
+        code = p["code"]
+        if code in a_codes:
+            continue
+        s = state["stocks"].get(code)
+        if not s or not s[2]:
+            continue
+        entry = p.get("entryClose") or p["close"]
+        gain = (s[2][-1] / entry - 1) * 100
+        if p.get("grace"):
+            if p.get("graceDays", 0) >= 60:
+                continue
+            days = p.get("graceDays", 0) + 1
+        elif gain > 20:
+            days = 1
+        else:
+            continue
+        y = dict(p)
+        y.update({"name": s[0], "market": s[1], "close": s[2][-1],
+                  "changePct": s[6], "volumeLots": s[7],
+                  "entryClose": entry, "gainPct": round(gain, 2),
+                  "grace": True, "graceDays": days, "extend": False})
+        grace.append(y)
+    grace.sort(key=lambda x: -x["gainPct"])
     return {
         "date": iso, "universeCount": len(state["stocks"]),
         "a": {"qualCount": len(a_all), "items": a_items},
         "b": {"qualCount": len(b_all), "items": b_items},
+        "c": {"qualCount": len(a_all), "graceCount": len(grace),
+              "items": c_items + grace},
     }
 
 
@@ -540,7 +589,7 @@ def main(now=None):
         return {"date": scan.get("date"), "fetched": fetched}
     days = {d["date"]: d for d in scan.get("days", [])}
     prev_day = days.get(max([k for k in days if k < state["date"]], default=None))
-    if state["date"] not in days or fetched:
+    if state["date"] not in days or fetched or "c" not in days[state["date"]]:
         day = scan_day(state, state["date"], fund["rev"], fund["fin"], prev_day)
         day["revYm"] = fund.get("revYm")
         day["finQuarter"] = fund.get("finQuarter")
@@ -552,10 +601,12 @@ def main(now=None):
     print(f"robust scan date={state['date']} fetched={len(fetched)} "
           f"A qual={today['a']['qualCount']} top10={[p['code'] for p in today['a']['items']]} "
           f"B={len(today['b']['items'])} {[p['code'] for p in today['b']['items']]} "
+          f"C={[p['code'] for p in today['c']['items']]} grace={today['c']['graceCount']} "
           f"revYm={fund.get('revYm')} fin={fund.get('finQuarter')}")
     return {"date": state["date"], "fetched": fetched,
             "a": [p["code"] for p in today["a"]["items"]],
-            "b": [p["code"] for p in today["b"]["items"]]}
+            "b": [p["code"] for p in today["b"]["items"]],
+            "c": [p["code"] for p in today["c"]["items"]]}
 
 
 if __name__ == "__main__":
