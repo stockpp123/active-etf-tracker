@@ -2,10 +2,9 @@ name: Update data and deploy
 
 on:
 
-push:
+  push:
 
-  branches: [main]
-
+    branches: [main]
 
   schedule:
 
