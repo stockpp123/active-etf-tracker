@@ -552,7 +552,7 @@ table.ftbl tbody tr:hover td{background:rgba(255,255,255,.025)}
 .wchg{margin-top:8px}
 .wchg-row{display:grid;grid-template-columns:minmax(118px,34%) 1fr 66px 54px;gap:8px;align-items:center;padding:3px 0;cursor:pointer;font-size:13px}
 .wchg-row:hover{background:rgba(255,255,255,.04)}
-.wchg-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wchg-name{white-space:normal;overflow:visible}
 .wchg-name .dim{font-size:11.5px}
 .wchg-bar{position:relative;height:14px}
 .wchg-bar:before{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:#39415a}
@@ -567,7 +567,8 @@ table.ftbl tbody tr:hover td{background:rgba(255,255,255,.025)}
 .sig-strong{background:rgba(242,109,109,.18);color:#ff8a8a;border:1px solid rgba(242,109,109,.55)}
 .sig-burst{background:rgba(255,176,66,.16);color:#ffb042;border:1px solid rgba(255,176,66,.55)}
 .sig-warn{background:rgba(160,170,190,.14);color:#aab6c8;border:1px solid rgba(160,170,190,.5)}
-.scorebadge{display:inline-block;font-size:10.5px;line-height:1.5;padding:0 6px;border-radius:99px;margin:1px 4px 0 0;font-weight:800;white-space:nowrap;border:1px solid}
+.scorebadge{display:inline-block;font-size:13px;line-height:1.6;padding:1px 9px;border-radius:99px;margin:2px 4px 0 0;font-weight:800;white-space:nowrap;border:1.5px solid}
+.wchg-rank{display:inline-block;min-width:30px;color:#ffd166;font-weight:800;font-size:13px}
 .score-hi{background:rgba(255,209,102,.18);color:#ffd166;border-color:rgba(255,209,102,.6)}
 .score-mid{background:rgba(255,176,66,.14);color:#ffb042;border-color:rgba(255,176,66,.5)}
 .score-lo{background:rgba(160,170,190,.10);color:#8fa0b5;border-color:rgba(160,170,190,.4)}
@@ -1988,18 +1989,18 @@ function weightChgSection(){
     +'<span class="dim" style="font-size:12.5px">強勢流入＝pp≥+0.30 且上漲；爆量關注＝今日占比≥近20日平均3倍且 pp≥+0.10；背離警示＝pp≥+0.30 但下跌、或 pp≤-0.30 但上漲（非買進）。綜合買進評分0-100＝流入強度35＋爆量倍數25＋族群同步20＋股價表態20（漲0~5%最佳、漲逾8%扣分）－背離15，未回測；只看訊號依評分排序。</span></div>'
     +'<div class="wchg" id="wchgBox">';
   var max=Math.max.apply(null,rows.map(function(r){return Math.abs(r.pp)}).concat([0.01]));
-  function row(r){
+  function row(r,rank){
     var w=Math.min(50,Math.abs(r.pp)/max*50);
     var bar=r.pp>=0?'<i class="pos" style="width:'+w+'%"></i>':'<i class="neg" style="width:'+w+'%"></i>';
     var chg=r.chg==null?'—':signed(r.chg,1)+'%';
     return '<div class="wchg-row" data-stock="'+r.code+'" role="button" tabindex="0" aria-label="'+esc(r.name)+' 個股頁">'
-      +'<div class="wchg-name"><span class="nm"><b>'+esc(r.name)+'</b> <span class="dim num">'+r.code+' '+esc(r.group)+'</span></span>'+flowSignalBadges(r)+'</div>'
+      +'<div class="wchg-name"><span class="nm">'+(rank?'<span class="wchg-rank num">#'+rank+'</span>':'')+'<b>'+esc(r.name)+'</b> <span class="dim num">'+r.code+' '+esc(r.group)+'</span></span>'+flowScoreBadge(r)+flowSignalBadges(r)+'</div>'
       +'<div class="wchg-bar">'+bar+'</div>'
       +'<div class="wchg-pp num '+cls(r.pp)+'">'+fmtPP(r.pp)+'</div>'
       +'<div class="wchg-chg num '+cls(r.chg)+'">'+chg+'</div></div>';
   }
   if(state.wchgSignalOnly){
-    h+=sigRows.length?sigRows.map(row).join(""):'<div class="wchg-mid">目前沒有符合訊號的股票</div>';
+    h+=sigRows.length?sigRows.map(function(r,i){return row(r,i+1)}).join(""):'<div class="wchg-mid">目前沒有符合訊號的股票</div>';
   }else if(state.wchgExpand||rows.length<=32){
     h+=rows.map(row).join("");
     if(rows.length>32)h+='<div class="wchg-mid" data-wchgtoggle="1">收合（只看前後各15檔）</div>';
