@@ -7,6 +7,10 @@ pp ＝ 今日成交值占比 － 近 20 個交易日平均成交值占比；
 基準（近20日平均占比）由證交所 MI_INDEX 與櫃買上櫃日報表盤後資料建立，
 19:45 滾動；盤中前端每30秒以鉅亨個股成交值與指數成交值估算今日占比。
 歷史占比存於 data/FLOW.json，增量更新只抓缺少的交易日。
+保留 45 個交易日歷史（基準仍用最近 21 日），供前端算「訊號第N天」
+（強勢流入/爆量連續符合天數）；另補大盤濾網（加權指數 vs MA60，
+證交所 FMTQIK 每日收盤）與個股 RS（讀 STOCKRS.json），供三濾網
+（大盤>MA60＋RS>100＋訊號第3天起）使用。
 """
 import json
 import os
@@ -92,6 +96,41 @@ def fetch_day(ds):
     return amt, chg, close
 
 
+def fetch_market(base_date, prev_market=None):
+    """加權指數每日收盤（證交所 FMTQIK 月資料）→ MA60 大盤濾網。
+    回傳 {date, close, ma60, above, closes:[[date,close]...最近65日]}；
+    抓不到回傳 prev_market（保留前值，不假造）。"""
+    try:
+        y, m = int(base_date[:4]), int(base_date[5:7])
+        closes = {}
+        for back in range(5):
+            yy, mm = y, m - back
+            while mm <= 0:
+                mm += 12
+                yy -= 1
+            d = http_json("https://www.twse.com.tw/exchangeReport/FMTQIK"
+                          f"?response=json&date={yy}{mm:02d}01")
+            for r in d.get("data", []):
+                p = str(r[0]).split("/")
+                if len(p) != 3:
+                    continue
+                iso = f"{int(p[0]) + 1911}-{int(p[1]):02d}-{int(p[2]):02d}"
+                if iso <= base_date and num(r[4]):
+                    closes[iso] = num(r[4])
+        series = sorted(closes.items())
+        if len(series) < 60:
+            return prev_market
+        last60 = [v for _, v in series[-60:]]
+        ma60 = sum(last60) / 60
+        return {"date": series[-1][0], "close": series[-1][1],
+                "ma60": round(ma60, 2), "above": series[-1][1] > ma60,
+                "closes": [[d, v] for d, v in series[-65:]],
+                "source": "證交所 FMTQIK 每日收盤（19:45滾動）；盤中前端以鉅亨指數估算"}
+    except Exception as e:
+        print(f"market MA60 fetch failed, keep previous: {e}")
+        return prev_market
+
+
 def constituents():
     rot = load("ROTDATA.json")
     stocks = {}
@@ -112,38 +151,52 @@ def main(now=None):
     stocks = constituents()
     codes = sorted(stocks)
 
-    history = []
+    prev_flow = {}
     try:
-        history = load("FLOW.json").get("history", [])
+        prev_flow = load("FLOW.json")
     except Exception:
         pass
+    history = prev_flow.get("history", [])
     have = {h["date"] for h in history}
 
-    # 由近往遠補齊到 21 個交易日（最新收盤日 + 前20日）
+    # 保留 45 個交易日（基準用最近21日，多出來的供訊號第N天計算）；
+    # 由近往遠補缺少的交易日（含最新收盤日，滾動更新）。
+    # 今日盤中（15:00前）不抓，避免把盤中半套資料當收盤。
+    KEEP = 45
     d = now.date()
     fetched = []
-    while len(history) < 21 and (now.date() - d).days < 60:
+    while (now.date() - d).days < 100:
         ds = d.strftime("%Y%m%d")
         iso = d.strftime("%Y-%m-%d")
+        recent = (now.date() - d).days <= 10
+        if len(history) >= KEEP and not recent:
+            break
         if d.weekday() < 5 and iso not in have:
-            amt, chg, close = fetch_day(ds)
-            if amt:
-                total_all = sum(amt.values())
-                total = sum(v for k, v in amt.items() if not k.startswith("00"))
-                history.append({
-                    "date": iso, "total": total, "totalAll": total_all,
-                    "shares": {c: round(amt.get(c, 0) / total * 100, 4)
-                               for c in codes},
-                    "chg": {c: chg.get(c) for c in codes},
-                    "close": {c: close.get(c) for c in codes},
-                })
-                fetched.append(iso)
+            if not (d == now.date() and now.hour < 15):
+                amt, chg, close = fetch_day(ds)
+                if amt:
+                    total_all = sum(amt.values())
+                    total = sum(v for k, v in amt.items()
+                                if not k.startswith("00"))
+                    history.append({
+                        "date": iso, "total": total, "totalAll": total_all,
+                        "shares": {c: round(amt.get(c, 0) / total * 100, 4)
+                                   for c in codes},
+                        "chg": {c: chg.get(c) for c in codes},
+                        "close": {c: close.get(c) for c in codes},
+                    })
+                    have.add(iso)
+                    fetched.append(iso)
         d -= timedelta(days=1)
     history.sort(key=lambda h: h["date"])
-    history = history[-21:]
-    for h in history[-6:]:
-        if not h.get("close"):
-            amt, chg, close = fetch_day(h["date"].replace("-", ""))
+    history = history[-KEEP:]
+    for h in history:
+        if not h.get("close") or not any(
+                v is not None for v in h.get("chg", {}).values()):
+            try:
+                amt, chg, close = fetch_day(h["date"].replace("-", ""))
+            except Exception:
+                continue
             if close:
                 h["close"] = {c: close.get(c) for c in codes}
             if chg and not any(v is not None for v in h.get("chg", {}).values()):
@@ -155,6 +208,11 @@ def main(now=None):
     prev20 = history[-21:-1]           # 快照基準：最新收盤日的前20日
     latest = history[-1]
     ratio = sum(h["total"] / h["totalAll"] for h in base_days) / len(base_days)
+
+    try:
+        rs_data = load("STOCKRS.json").get("data", {})
+    except Exception:
+        rs_data = {}
 
     rows = []
     for c in codes:
@@ -171,9 +229,14 @@ def main(now=None):
             "ma5": (round(sum((h.get("close") or {})[c] for h in history[-5:]) / 5, 2)
                     if all((h.get("close") or {}).get(c) for h in history[-5:])
                     else None),
+            "ma20": (round(sum((h.get("close") or {})[c] for h in history[-20:]) / 20, 2)
+                     if len(history) >= 20 and all(
+                         (h.get("close") or {}).get(c) for h in history[-20:])
+                     else None),
             "pp": round(latest["shares"][c] - avg_prev, 4),
             "chg": latest["chg"].get(c) if latest["chg"].get(c) is not None
                    else s["lastChg"],
+            "rs": (rs_data[c][0] if c in rs_data and rs_data[c] else None),
         })
 
     flow = {
@@ -185,6 +248,7 @@ def main(now=None):
                   "盤中：鉅亨 cnyes 個股與指數成交值，每30秒估算",
         "included": len(codes),
         "denomRatio": round(ratio, 4),
+        "market": fetch_market(latest["date"], prev_flow.get("market")),
         "history": history,
         "rows": rows,
     }

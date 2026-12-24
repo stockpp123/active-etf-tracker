@@ -568,6 +568,13 @@ table.ftbl tbody tr:hover td{background:rgba(255,255,255,.025)}
 .sig-burst{background:rgba(255,176,66,.16);color:#ffb042;border:1px solid rgba(255,176,66,.55)}
 .sig-warn{background:rgba(160,170,190,.14);color:#aab6c8;border:1px solid rgba(160,170,190,.5)}
 .sig-pullback{background:rgba(31,201,139,.14);color:#3ddba6;border:1px solid rgba(31,201,139,.55)}
+.sig-rs{background:rgba(110,168,254,.12);color:#8fb8fe;border:1px solid rgba(110,168,254,.45)}
+.sig-rshi{background:rgba(242,109,109,.20);color:#ff9a9a;border:1px solid rgba(242,109,109,.65)}
+.sig-day{background:rgba(255,209,102,.14);color:#ffd166;border:1px solid rgba(255,209,102,.5)}
+.sig-daywait{background:rgba(160,170,190,.12);color:#aab6c8;border:1px solid rgba(160,170,190,.45)}
+.mktfilter{border-radius:var(--radius);padding:10px 14px;margin:10px 0 4px;line-height:1.7;font-size:14px}
+.mktfilter.above{background:rgba(31,201,139,.12);border:1px solid rgba(31,201,139,.5)}
+.mktfilter.below{background:rgba(255,176,66,.12);border:1px solid rgba(255,176,66,.55)}
 .scorebadge{display:inline-block;font-size:13px;line-height:1.6;padding:1px 9px;border-radius:99px;margin:2px 4px 0 0;font-weight:800;white-space:nowrap;border:1.5px solid}
 .wchg-rank{display:inline-block;min-width:30px;color:#ffd166;font-weight:800;font-size:13px}
 .score-hi{background:rgba(255,209,102,.18);color:#ffd166;border-color:rgba(255,209,102,.6)}
@@ -597,7 +604,7 @@ table.ftbl tbody tr:hover td{background:rgba(255,255,255,.025)}
 </div>
 <script>
 var DATA=null;
-var state = {view:"home", etf:"00981A", scope:"ALL", dir:"buy", sort:"lots", q:"", stock:null, prev:null, wind:"gauge", windIdx:"otc", windRange:"1m", monthk:"taiex", winEtf:"00981A", win:"1", trustWin:"1", trustSort:"amt", revRange:"36", trustDate:null, trustExpand:false, stockTab:"flow", flowTab:"trust", marginRange:"3m", scanDate:null, scanSort:"volRatio", scanMinVol:500, scanMinPrice:50, scanMode:"daily", mscanMonth:null, mscanSort:"volRatio", mscanMinAvgVol:500, mscanMinPrice:50, s333Date:null, s333Sort:"breakoutPct", s333Breakout:"200", s318Date:null, s318Sort:"breakoutPct", s715Date:null, s715Sort:"revYoy", s715ShowAll:false, s118Date:null, s118Sort:"exceedPct", s118Vol:"vol500", opt:null, warrantDate:"2026-12-22", warrantType:"all", warrantQ:"", warrantOpen:null,wchgExpand:false,wchgSignalOnly:false};
+var state = {view:"home", etf:"00981A", scope:"ALL", dir:"buy", sort:"lots", q:"", stock:null, prev:null, wind:"gauge", windIdx:"otc", windRange:"1m", monthk:"taiex", winEtf:"00981A", win:"1", trustWin:"1", trustSort:"amt", revRange:"36", trustDate:null, trustExpand:false, stockTab:"flow", flowTab:"trust", marginRange:"3m", scanDate:null, scanSort:"volRatio", scanMinVol:500, scanMinPrice:50, scanMode:"daily", mscanMonth:null, mscanSort:"volRatio", mscanMinAvgVol:500, mscanMinPrice:50, s333Date:null, s333Sort:"breakoutPct", s333Breakout:"200", s318Date:null, s318Sort:"breakoutPct", s715Date:null, s715Sort:"revYoy", s715ShowAll:false, s118Date:null, s118Sort:"exceedPct", s118Vol:"vol500", opt:null, warrantDate:"2026-12-22", warrantType:"all", warrantQ:"", warrantOpen:null,wchgExpand:false,wchgSignalOnly:false,wchgTripleOnly:false};
 var app = document.getElementById("app");
 /* 深連結：公開連結（muse.ai/s/…）轉址／外殼載入時，網址 hash 不會進到頁面裡，
    只帶 #stock/3036 貼給別人會落在總覽。所以複製連結以 query 為主：
@@ -774,7 +781,9 @@ function bindSegs(){
   Array.prototype.forEach.call(document.querySelectorAll("[data-wchgtoggle]"),function(el){
     el.onclick=function(){state.wchgExpand=!state.wchgExpand;var y=window.scrollY;render();window.scrollTo(0,y)};});
   Array.prototype.forEach.call(document.querySelectorAll("[data-wchgsig]"),function(el){
-    el.onclick=function(){state.wchgSignalOnly=!state.wchgSignalOnly;var y=window.scrollY;render();window.scrollTo(0,y)};});
+    el.onclick=function(){state.wchgSignalOnly=!state.wchgSignalOnly;if(state.wchgSignalOnly)state.wchgTripleOnly=false;var y=window.scrollY;render();window.scrollTo(0,y)};});
+  Array.prototype.forEach.call(document.querySelectorAll("[data-wchgtriple]"),function(el){
+    el.onclick=function(){state.wchgTripleOnly=!state.wchgTripleOnly;if(state.wchgTripleOnly)state.wchgSignalOnly=false;var y=window.scrollY;render();window.scrollTo(0,y)};});
   Array.prototype.forEach.call(document.querySelectorAll("[data-stock]"),function(el){
     function go(){state.prev={view:state.view,etf:state.etf,trustWin:state.trustWin,trustSort:state.trustSort,trustDate:state.trustDate,scroll:window.scrollY||0};
       state.view="stock";state.stock=el.getAttribute("data-stock");render();jumpScroll(0)}
@@ -1892,9 +1901,12 @@ function flowSignalBadges(r){
   }).join("");
 }
 /* 綜合買進評分 0-100（依2021-12~2026-12回測修正，不是投資建議）：
-   資金流入強度35（pp封頂+1.00）＋爆量倍數25（今日占比/近20日平均，10倍封頂，log計）
+   資金流入強度30（pp封頂+1.00）＋爆量倍數20（今日占比/近20日平均，10倍封頂，log計）
    ＋族群同步20（族群pp加總排名10＋同族群流入檔數比例10）
-   ＋股價表態20（漲0~5%最佳20、漲5~8%給14、漲逾8%給8追高扣分、平盤10、下跌遞減），合計100。
+   ＋股價表態20（漲0~5%最佳20、漲5~8%給14、漲逾8%給8追高扣分、平盤10、下跌遞減）
+   ＋月線10（股價站上MA20給10、跌破0、MA20未取得給5；MA20至基準日收盤，
+   盤中以鉅亨價估算），合計100。
+   回測：五項≥70的60日勝率56.3%/平均+11.45%，舊四項55.4%/+11.25%，微幅改善在噪音範圍。
    回測後拿掉背離扣15與量縮回檔加5（背離後表現不差、量縮回檔最弱）。 */
 function flowAttachScores(rows){
   var groups={};
@@ -1906,9 +1918,9 @@ function flowAttachScores(rows){
   var glist=Object.keys(groups).map(function(k){return groups[k]}).sort(function(a,b){return b.pp-a.pp});
   glist.forEach(function(g,i){g.rankPct=glist.length>1?1-i/(glist.length-1):1});
   rows.forEach(function(r){
-    var ppScore=35*Math.min(Math.max(r.pp,0),1);
+    var ppScore=30*Math.min(Math.max(r.pp,0),1);
     var ratio=(r.avg20>0&&r.share!=null)?r.share/r.avg20:0;
-    var burstScore=ratio>1?25*Math.min(Math.log(ratio)/Math.log(10),1):0;
+    var burstScore=ratio>1?20*Math.min(Math.log(ratio)/Math.log(10),1):0;
     var g=groups[r.group];
     var groupScore=g?10*g.rankPct+10*(g.n?g.inflow/g.n:0):0;
     var c=r.chg,priceScore;
@@ -1918,16 +1930,95 @@ function flowAttachScores(rows){
     else if(c>8)priceScore=8;
     else if(c===0)priceScore=10;
     else priceScore=Math.max(0,10+c*3);
-    var total=ppScore+burstScore+groupScore+priceScore;
+    var px=r.price!=null?r.price:r.close;
+    var ma20Score=(px==null||r.ma20==null)?5:(px>r.ma20?10:0);
+    var total=ppScore+burstScore+groupScore+priceScore+ma20Score;
     r.score=Math.round(Math.max(0,Math.min(100,total)));
-    r.scoreParts={pp:Math.round(ppScore),burst:Math.round(burstScore),group:Math.round(groupScore),price:Math.round(priceScore)};
+    r.scoreParts={pp:Math.round(ppScore),burst:Math.round(burstScore),group:Math.round(groupScore),price:Math.round(priceScore),ma20:ma20Score};
   });
   return rows;
 }
 function flowScoreBadge(r){
   if(r.score==null)return "";
   var tier=r.score>=70?"score-hi":(r.score>=50?"score-mid":"score-lo");
-  return '<span class="scorebadge '+tier+'" title="綜合買進評分（流入35＋爆量25＋族群20＋股價20）：流入'+r.scoreParts.pp+'＋爆量'+r.scoreParts.burst+'＋族群'+r.scoreParts.group+'＋股價'+r.scoreParts.price+'">評分 '+r.score+'</span>';
+  return '<span class="scorebadge '+tier+'" title="綜合買進評分（流入30＋爆量20＋族群20＋股價20＋月線10）：流入'+r.scoreParts.pp+'＋爆量'+r.scoreParts.burst+'＋族群'+r.scoreParts.group+'＋股價'+r.scoreParts.price+'＋月線'+r.scoreParts.ma20+(r.ma20!=null?'（MA20 '+fmt(r.ma20,1)+'）':'（MA20未取得）')+'">評分 '+r.score+'</span>';
+}
+/* 三濾網分級（2021-12~2026-12回測）：順勢＝大盤>MA60＋RS>100＋訊號第3天起，
+   60日勝率58.7%/平均+14.97%。MA60下為反彈盤，訊號勝率較低（評分≥70的60日
+   勝率53.2%/+3.85%），不全擋、改嚴選＝評分≥80＋訊號第3天起
+   （回測延遲3日代理：60日勝率56.2%/+3.91%）。 */
+function flowRS(r){
+  if(typeof STOCKRS!=="undefined"&&STOCKRS&&STOCKRS.data&&STOCKRS.data[r.code])
+    return STOCKRS.data[r.code][0];
+  return r.rs!=null?r.rs:null;
+}
+function flowRSBadge(r){
+  var rs=flowRS(r);
+  if(rs==null)return '<span class="sigbadge sig-rs" title="相對強度 RS 未取得">RS 未取得</span>';
+  return '<span class="sigbadge '+(rs>100?"sig-rshi":"sig-rs")+'" title="相對強度 RS（與輪動圖同公式，100為界，收盤快照）">RS '+fmt(rs,1)+'</span>';
+}
+/* 訊號第N天：強勢流入/爆量關注連續符合的交易日數（FLOW.history 逐日重算
+   pp＝當日占比－前20日平均占比；盤中今日以 live 估算值接在歷史後）。 */
+function flowSigDays(rows,info){
+  var days={};
+  if(typeof FLOW==="undefined"||!FLOW||!FLOW.history)return days;
+  var hist=FLOW.history;
+  var series=hist.map(function(h){return {shares:h.shares,chg:h.chg||{}}});
+  if(info&&info.live){
+    var sh={},cg={};
+    rows.forEach(function(r){sh[r.code]=r.share;cg[r.code]=r.chg});
+    series.push({shares:sh,chg:cg});
+  }
+  rows.forEach(function(r){
+    var n=0;
+    for(var i=series.length-1;i>=20;i--){
+      var share=series[i].shares[r.code];
+      if(share==null)break;
+      var sum=0,ok=true;
+      for(var j=i-20;j<i;j++){
+        var v=series[j].shares[r.code];
+        if(v==null){ok=false;break}
+        sum+=v;
+      }
+      if(!ok)break;
+      var avg=sum/20,pp=share-avg,chg=series[i].chg[r.code];
+      var sig=(pp>=0.30&&chg!=null&&chg>0)||(avg>0&&share>=3*avg&&pp>=0.10);
+      if(!sig)break;
+      n++;
+    }
+    if(n>0)days[r.code]=n;
+  });
+  return days;
+}
+function flowDayBadge(r){
+  if(!r.sigDay)return "";
+  return r.sigDay>=3
+    ? '<span class="sigbadge sig-day" title="強勢流入/爆量連續符合第'+r.sigDay+'個交易日">訊號第'+r.sigDay+'天·可進場觀察</span>'
+    : '<span class="sigbadge sig-daywait" title="強勢流入/爆量連續符合第'+r.sigDay+'個交易日，回測延遲進場較佳">訊號第'+r.sigDay+'天·等回檔</span>';
+}
+/* 大盤濾網狀態：FLOW.market（FMTQIK 收盤 MA60，19:45滾動）；
+   盤中以鉅亨加權指數估算今日收盤重算 MA60 並標示。 */
+function flowMarket(info){
+  if(typeof FLOW==="undefined"||!FLOW||!FLOW.market||!FLOW.market.ma60)return null;
+  var m=FLOW.market;
+  if(info&&info.live&&info.indexPrice){
+    var closes=(m.closes||[]).map(function(x){return x[1]});
+    var last59=closes.slice(-59);
+    if(last59.length===59){
+      var ma=(last59.reduce(function(a,b){return a+b},0)+info.indexPrice)/60;
+      return {close:info.indexPrice,ma60:ma,above:info.indexPrice>ma,live:true,
+              date:info.quoteTime.slice(0,10)};
+    }
+  }
+  return {close:m.close,ma60:m.ma60,above:m.above,live:false,date:m.date};
+}
+function flowMarketBanner(info){
+  var m=flowMarket(info);
+  if(!m)return '<div class="mktfilter below">大盤濾網：加權指數 MA60 資料未取得，訊號請自行判斷大盤位置。</div>';
+  var dist=(m.close/m.ma60-1)*100;
+  var when=m.live?('盤中估算 '+m.date):(m.date+' 收盤');
+  if(m.above)return '<div class="mktfilter above"><b>大盤濾網：站上 MA60 順勢</b>　加權 <b class="num">'+fmt(m.close,0)+'</b> vs MA60 <b class="num">'+fmt(m.ma60,0)+'</b>（'+signed(dist,1)+'%'+'，'+when+'）。三濾網＝RS&gt;100＋訊號第3天起，回測60日勝率58.7%、平均+14.97%。</div>';
+  return '<div class="mktfilter below"><b>大盤濾網：MA60 下反彈盤</b>　加權 <b class="num">'+fmt(m.close,0)+'</b> vs MA60 <b class="num">'+fmt(m.ma60,0)+'</b>（'+signed(dist,1)+'%'+'，'+when+'）。<b>逆勢反彈·勝率較低·部位宜小</b>：反彈盤評分≥70回測60日勝率53.2%、平均+3.85%（順勢+13.13%），訊號照顯示，嚴選改評分≥80＋訊號第3天起（60日勝率56.2%、+3.91%）。</div>';
 }
 function flowAIComment(rows,info){
   if(!rows||!rows.length)return "";
@@ -1990,11 +2081,23 @@ function weightChgSection(){
     +'（證交所/櫃買盤後成交值，19:45滾動）。';
   var rows=info.rows.slice().sort(function(a,b){return b.pp-a.pp});
   flowAttachScores(rows);
+  var sigDays=flowSigDays(rows,info);
+  rows.forEach(function(r){r.sigDay=sigDays[r.code]||0});
+  var mkt=flowMarket(info);
   var sigRows=rows.filter(function(r){return flowSignals(r).length})
     .sort(function(a,b){return b.score-a.score});
-  h+='<div class="sub">'+label+'</div>'+flowAIComment(rows,info)
+  var tripleRows=sigRows.filter(function(r){
+    if(!r.sigDay||r.sigDay<3)return false;
+    if(mkt&&mkt.above){var rs=flowRS(r);return rs!=null&&rs>100}
+    return r.score>=80;
+  });
+  var tripleLabel=(mkt&&mkt.above)
+    ? '符合三濾網（RS&gt;100＋訊號≥3天，'+tripleRows.length+' 檔）'
+    : '反彈盤嚴選（評分≥80＋訊號≥3天，'+tripleRows.length+' 檔）';
+  h+='<div class="sub">'+label+'</div>'+flowMarketBanner(info)+flowAIComment(rows,info)
     +'<div class="sigfilter"><button type="button" data-wchgsig="1" class="'+(state.wchgSignalOnly?'on':'')+'" aria-pressed="'+!!state.wchgSignalOnly+'">只看訊號（'+sigRows.length+' 檔）</button>'
-    +'<span class="dim" style="font-size:12.5px">強勢流入＝pp≥+0.30 且上漲；爆量關注＝今日占比≥近20日平均3倍且 pp≥+0.10；量縮回檔＝占比低於前一日、小跌-3%~0且股價在五日線之上（五日線至前一交易日）；量價背離（中性標記）＝占比高於前一日但下跌（量增價跌）、或占比低於前一日且 pp≤-0.30 但上漲（量縮價漲）；回測顯示背離後表現不差，不扣分。綜合買進評分0-100＝流入強度35＋爆量倍數25＋族群同步20＋股價表態20（漲0~5%最佳、漲逾8%扣分）；只看訊號依評分排序。回測（2021-12~2026-12，214檔成分，訊號隔日開盤進場、含0.585%成本）：強勢流入60日勝率54.8%、平均+10.47%，評分≥70的60日勝率54.5%、平均+10.72%，但5日平均皆約-0.68%為負，短線追高不利；成分用今日名單回溯有倖存者偏差，絕對報酬高估。</span></div>'
+    +'<button type="button" data-wchgtriple="1" class="'+(state.wchgTripleOnly?'on':'')+'" aria-pressed="'+!!state.wchgTripleOnly+'">'+tripleLabel+'</button>'
+    +'<span class="dim" style="font-size:12.5px">強勢流入＝pp≥+0.30 且上漲；爆量關注＝今日占比≥近20日平均3倍且 pp≥+0.10；量縮回檔＝占比低於前一日、小跌-3%~0且股價在五日線之上（五日線至前一交易日）；量價背離（中性標記）＝占比高於前一日但下跌（量增價跌）、或占比低於前一日且 pp≤-0.30 但上漲（量縮價漲）；回測顯示背離後表現不差，不扣分。綜合買進評分0-100＝流入強度30＋爆量倍數20＋族群同步20＋股價表態20（漲0~5%最佳、漲逾8%扣分）＋月線10（股價站上MA20給10、跌破0，MA20至基準日、盤中以鉅亨價估算）；只看訊號依評分排序。五項評分≥70回測60日勝率56.3%、平均+11.45%（舊四項55.4%、+11.25%，微幅改善在噪音範圍）。回測（2021-12~2026-12，214檔成分，訊號隔日開盤進場、含0.585%成本）：強勢流入60日勝率54.8%、平均+10.47%，評分≥70的60日勝率54.5%、平均+10.72%，但5日平均皆約-0.68%為負，短線追高不利；成分用今日名單回溯有倖存者偏差，絕對報酬高估。三濾網分級：大盤站上MA60（順勢）用RS&gt;100＋訊號第3天起，60日勝率58.7%、平均+14.97%；大盤在MA60下（反彈盤）訊號不全擋、標逆勢反彈，嚴選改評分≥80＋訊號第3天起（回測以延遲3日進場代理，60日勝率56.2%、平均+3.91%，仍遠低於順勢，部位宜小）。訊號第N天＝強勢流入/爆量連續符合的交易日數，第1-2天等回檔、第3天起可進場觀察。</span></div>'
     +'<div class="wchg" id="wchgBox">';
   var max=Math.max.apply(null,rows.map(function(r){return Math.abs(r.pp)}).concat([0.01]));
   function row(r,rank){
@@ -2002,12 +2105,14 @@ function weightChgSection(){
     var bar=r.pp>=0?'<i class="pos" style="width:'+w+'%"></i>':'<i class="neg" style="width:'+w+'%"></i>';
     var chg=r.chg==null?'—':signed(r.chg,1)+'%';
     return '<div class="wchg-row" data-stock="'+r.code+'" role="button" tabindex="0" aria-label="'+esc(r.name)+' 個股頁">'
-      +'<div class="wchg-name"><span class="nm">'+(rank?'<span class="wchg-rank num">#'+rank+'</span>':'')+'<b>'+esc(r.name)+'</b> <span class="dim num">'+r.code+' '+esc(r.group)+'</span></span>'+flowScoreBadge(r)+flowSignalBadges(r)+'</div>'
+      +'<div class="wchg-name"><span class="nm">'+(rank?'<span class="wchg-rank num">#'+rank+'</span>':'')+'<b>'+esc(r.name)+'</b> <span class="dim num">'+r.code+' '+esc(r.group)+'</span></span>'+flowScoreBadge(r)+flowRSBadge(r)+flowSignalBadges(r)+flowDayBadge(r)+'</div>'
       +'<div class="wchg-bar">'+bar+'</div>'
       +'<div class="wchg-pp num '+cls(r.pp)+'">'+fmtPP(r.pp)+'</div>'
       +'<div class="wchg-chg num '+cls(r.chg)+'">'+chg+'</div></div>';
   }
-  if(state.wchgSignalOnly){
+  if(state.wchgTripleOnly){
+    h+=tripleRows.length?tripleRows.map(function(r,i){return row(r,i+1)}).join(""):'<div class="wchg-mid">目前沒有符合'+((mkt&&mkt.above)?'三濾網':'反彈盤嚴選')+'的股票</div>';
+  }else if(state.wchgSignalOnly){
     h+=sigRows.length?sigRows.map(function(r,i){return row(r,i+1)}).join(""):'<div class="wchg-mid">目前沒有符合訊號的股票</div>';
   }else if(state.wchgExpand||rows.length<=32){
     h+=rows.map(row).join("");
@@ -4081,10 +4186,11 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
      .then(function(r){return r.ok?r.json():null}).catch(function(){return null}));
    Promise.all(jobs).then(function(results){
      running=false;
-     var q={},newest=0,idxAmt=0;
+     var q={},newest=0,idxAmt=0,idxPrice=null;
      results.forEach(function(d){if(d&&d.data)d.data.forEach(function(x){
        var sym=x["0"]||"";
-       if(sym.indexOf("INDEX")>=0){idxAmt+=+x["200067"]||0;return}
+       if(sym.indexOf("INDEX")>=0){idxAmt+=+x["200067"]||0;
+         if(sym.indexOf("TSE01")>=0&&x["6"]!=null)idxPrice=+x["6"];return}
        var code=sym.split(":")[1];
        if(code&&x["200067"]!=null){
          q[code]={amt:+x["200067"],chg:x["56"]!=null?+x["56"]:null,price:x["6"]!=null?+x["6"]:null,ts:x["200007"]||0};
@@ -4100,11 +4206,11 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
      var rows=stocks.filter(function(s){return q[s.code]}).map(function(s){
        var share=q[s.code].amt/denom*100;
        return {code:s.code,name:s.name,group:s.group,share:share,avg20:s.avg20,
-               prevShare:s.share,ma5:s.ma5,price:q[s.code].price,
-               pp:share-s.avg20,chg:q[s.code].chg};
+               prevShare:s.share,ma5:s.ma5,ma20:s.ma20,close:s.close,rs:s.rs,
+               price:q[s.code].price,pp:share-s.avg20,chg:q[s.code].chg};
      });
      WCHG_LIVE={live:true,rows:rows,quoteTime:qtime,coverage:rows.length,
-                delaySec:Math.max(0,ageSec)};
+                indexPrice:idxPrice,delaySec:Math.max(0,ageSec)};
      if(state.view==="weight"){var y=window.scrollY;render();window.scrollTo(0,y)}
    }).catch(function(){running=false});
  }
