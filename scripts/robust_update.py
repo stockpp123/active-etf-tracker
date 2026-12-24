@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""穩健出量 A/B/C 三版掃描（2026-12-24 回測定版，19:45 full 模式滾動）。
+"""穩健出量 A/B/C 三版＋品質趨勢2.6 掃描（2026-12-24 回測定版，19:45 full 模式滾動）。
 
 共同條件：收盤>MA20、MA20>MA60、60日報酬>加權、20日均成交金額≥2,000萬元、
 出量（5日均量>20日均量1.3倍）、近1月營收YoY>5%、毛利率（單季）>20%。
@@ -9,6 +9,14 @@ B版「穩健出量高勝率」：月K>50、ROE>10%，全持有不挑前段。
 C版「穩健出量2.5」：同A版條件與前10檔，出場加寬限延抱——掉出名單但
   自入選以來漲>20%者多抱一期（每日掃描以續列標「寬限延抱」呈現，
   最多續列60個掃描日；回測為60日到期不再入選時寬限一期）。
+Q版「品質趨勢2.6」：營收YoY>7.5%、品質8項≥6（ROA>0、ROA連2季成長、
+  營業現金流>0、非流動負債<近3季平均、流動比>近5季平均、毛利率>近5季平均、
+  資產週轉>近2季平均、近4季平均自由現金流>0）、毛利率>20%、收盤>MA20、
+  MA20>MA60、月K>40，分數（營收/ROA_TTM/毛利改善/FCF÷資產/品質分數等權百分位）
+  挑前15檔，延抱標記，大盤<MA60減半提示。回測勝率56.65%/盈虧比2.61/
+  年化+30.91%/回撤-24.72%/約14.5檔（22萬組搜尋挑選，過度配適風險高，
+  再平衡日偏移勝率崩至約49-53%）。注意：整批資本支出資料不可得，
+  每日掃描FCF以營業現金流（MOPS t163sb20）近似，與回測FCF口徑略有差異。
 贏家延抱標記：前一交易日也在同一版入選名單者標「延抱」並計連續入選天數
   （回測延抱為60日再平衡時仍符合續抱；每日掃描以連續入選呈現）。
 回測（2016-2026全上市櫃、60日再平衡、大盤<MA60減半、成本0.585%）：
@@ -382,6 +390,125 @@ def fetch_financials(today):
     return out, f"{y}Q{q}"
 
 
+
+def fetch_quality(today):
+    """{code:[score,roaTtmPct,gmImpPp,ocfAPct,gmPct]}, 季別。品質8項（見檔頭）。
+
+    MOPS 逐季損益/資產負債/現金流彙總（t163sb20 營業現金流累計）近6季，
+    單季值以累計差分。FCF 以營業現金流近似（資本支出整批不可得）。
+    """
+    y, q = known_quarter(today)
+    quarters = [prev_q(y, q, k) for k in range(6)]  # cur .. cur-5
+    tables = {"inc": {}, "bs": {}, "cf": {}}
+    jobs = []
+    for (yy, qq) in quarters:
+        for mkt in ("sii", "otc"):
+            for kind in tables:
+                jobs.append((kind, mkt, yy, qq))
+
+    def run(job):
+        kind, mkt, yy, qq = job
+        ep = {"inc": "ajax_t163sb04", "bs": "ajax_t163sb05", "cf": "ajax_t163sb20"}[kind]
+        try:
+            return job, mops_quarter(ep, mkt, yy - 1911, qq)
+        except Exception as e:
+            print(f"MOPS quality {job} failed: {e}")
+            return job, {}
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        for (kind, mkt, yy, qq), table in ex.map(run, jobs):
+            tables[kind].setdefault((yy, qq), {}).update(table)
+
+    def pick(rec, names):
+        if not rec:
+            return None
+        for n in names:
+            if n in rec:
+                return num(rec[n])
+        for k, v in rec.items():
+            if any(n in k for n in names):
+                return num(v)
+        return None
+
+    NET = ["本期淨利（損）", "本期稅後淨利（淨損）", "本期淨利（淨損）"]
+    GROSS = ["營業毛利（毛損）淨額", "營業毛利（毛損）"]
+
+    def cum(kind, yq, code, names):
+        return pick(tables[kind].get(yq, {}).get(code), names)
+
+    def single(kind, yq, code, names):
+        v = cum(kind, yq, code, names)
+        if v is None:
+            return None
+        if yq[1] == 1:
+            return v
+        p = cum(kind, (yq[0], yq[1] - 1), code, names)
+        return v - p if p is not None else None
+
+    out = {}
+    codes = set(tables["inc"].get((y, q), {})) | set(tables["bs"].get((y, q), {}))
+    for code in codes:
+        def bsval(k, names):
+            return pick(tables["bs"].get(prev_q(y, q, k), {}).get(code), names)
+        def roa(k):
+            a = bsval(k, ["資產總計", "資產總額"])
+            n = single("inc", prev_q(y, q, k), code, NET)
+            return n / a if a and a > 0 and n is not None else None
+        def gm_at(k):
+            yq = prev_q(y, q, k)
+            r = single("inc", yq, code, ["營業收入"])
+            g = single("inc", yq, code, GROSS)
+            return g / r if r and r > 0 and g is not None else None
+        r0, r1, r2 = roa(0), roa(1), roa(2)
+        ocf = [single("cf", prev_q(y, q, k), code, ["營業活動之淨現金流入（流出）"]) for k in range(4)]
+        # 現金流彙總無Q4整批資料：TTM以當年累計＋去年同期累計推估剩餘季數
+        ocf_cum = cum("cf", (y, q), code, ["營業活動之淨現金流入（流出）"])
+        ocf_prev = cum("cf", (y - 1, q), code, ["營業活動之淨現金流入（流出）"])
+        if ocf_cum is not None and ocf_prev is not None and q < 4:
+            ocf_ttm = ocf_cum + ocf_prev * (4 - q) / q
+        elif ocf_cum is not None:
+            ocf_ttm = ocf_cum
+        elif ocf_prev is not None:
+            ocf_ttm = ocf_prev * 4 / q
+        else:
+            ocf_ttm = None
+        nl = [bsval(k, ["非流動負債"]) for k in range(3)]
+        cr = []
+        for k in range(5):
+            ca, cl = bsval(k, ["流動資產"]), bsval(k, ["流動負債"])
+            cr.append(ca / cl if ca is not None and cl and cl > 0 else None)
+        gms = [gm_at(k) for k in range(5)]
+        at = []
+        for k in range(2):
+            a = bsval(k, ["資產總計", "資產總額"])
+            rv = single("inc", prev_q(y, q, k), code, ["營業收入"])
+            at.append(rv / a if a and a > 0 and rv is not None else None)
+        def ok(vals):
+            return all(v is not None for v in vals)
+        items = [
+            bool(r0 is not None and r0 > 0),
+            bool(ok([r0, r1, r2]) and r0 > r1 > r2),
+            bool((ocf[0] if ocf[0] is not None else ocf_ttm) is not None and (ocf[0] if ocf[0] is not None else ocf_ttm) > 0),
+            bool(ok(nl) and nl[0] < sum(nl) / 3),
+            bool(ok(cr) and cr[0] > sum(cr) / 5),
+            bool(ok(gms) and gms[0] > sum(gms) / 5),
+            bool(ok(at) and at[0] > sum(at) / 2),
+            bool(ocf_ttm is not None and ocf_ttm > 0),
+        ]
+        assets = bsval(0, ["資產總計", "資產總額"])
+        nets = [single("inc", prev_q(y, q, k), code, NET) for k in range(4)]
+        roa_ttm = sum(nets) / assets * 100 if assets and assets > 0 and ok(nets) else None
+        gm_imp = (gms[0] - sum(gms[1:]) / 4) * 100 if ok(gms) else None
+        ocf_a = ocf_ttm / assets * 100 if assets and assets > 0 and ocf_ttm is not None else None
+        out[code] = [sum(items),
+                     round(roa_ttm, 2) if roa_ttm is not None else None,
+                     round(gm_imp, 2) if gm_imp is not None else None,
+                     round(ocf_a, 2) if ocf_a is not None else None,
+                     round(gms[0] * 100, 2) if gms[0] is not None else None]
+    if len(out) < 800 or sum(v[4] is not None for v in out.values()) < 800:
+        raise RuntimeError(f"quality coverage {len(out)} gm={sum(v[4] is not None for v in out.values())}")
+    return out, f"{y}Q{q}"
+
+
 # ---------- 掃描 ----------
 def month_k(months, cur_ym):
     """上月完成月K（KD 9,3,3，遞迴自存檔月份）。"""
@@ -406,7 +533,7 @@ def pct_ranks(vals):
     return ranks
 
 
-def scan_day(state, iso, rev, fin, prev_day):
+def scan_day(state, iso, rev, fin, prev_day, qual=None):
     taiex = state.get("taiex") or []
     tx_ret60 = taiex[-1] / taiex[-61] - 1 if len(taiex) >= 61 and taiex[-61] else None
     cur_ym = iso[:4] + iso[5:7]
@@ -516,12 +643,59 @@ def scan_day(state, iso, rev, fin, prev_day):
                   "grace": True, "graceDays": days, "extend": False})
         grace.append(y)
     grace.sort(key=lambda x: -x["gainPct"])
+    # Q版「品質趨勢2.6」
+    q_cand = []
+    for code, s in state["stocks"].items():
+        name, market, closes, vols, amts, months, chg, vol = s
+        if len(closes) < 60:
+            continue
+        close = closes[-1]
+        if not (close > sum(closes[-20:]) / 20 and sum(closes[-20:]) / 20 > sum(closes[-60:]) / 60):
+            continue
+        rev_yoy = rev.get(code)
+        if rev_yoy is None or rev_yoy <= 7.5:
+            continue
+        qq = (qual or {}).get(code)
+        if not qq or qq[0] < 6 or qq[4] is None or qq[4] <= 20:
+            continue
+        mk = month_k(months, cur_ym)
+        if mk is None or mk <= 40:
+            continue
+        roe = fin.get(code, [None, None])[0]
+        q_cand.append({
+            "code": code, "name": name, "market": market, "close": close,
+            "changePct": chg, "volumeLots": vol,
+            "revYoy": round(rev_yoy, 2), "qualScore": qq[0],
+            "roaTtm": qq[1], "gmImp": qq[2], "ocfA": qq[3], "gm": qq[4],
+            "roe": roe, "monthK": round(mk, 1),
+            "_rev": rev_yoy, "_roa": qq[1] if qq[1] is not None else -1e9,
+            "_gmi": qq[2] if qq[2] is not None else -1e9,
+            "_ocf": qq[3] if qq[3] is not None else -1e9, "_qs": qq[0],
+        })
+    if q_cand:
+        ranks = [pct_ranks([x[k] for x in q_cand]) for k in ("_rev", "_roa", "_gmi", "_ocf", "_qs")]
+        for i, x in enumerate(q_cand):
+            x["score"] = round(sum(r[i] for r in ranks) / 5 * 100, 1)
+    prev_qmap = {x["code"]: x for x in ((prev_day or {}).get("q", {}) or {}).get("items", [])}
+    for x in q_cand:
+        p = prev_qmap.get(x["code"])
+        x["extend"] = bool(p)
+        x["streak"] = (p.get("streak", 1) + 1) if p else 1
+        for k in ("_rev", "_roa", "_gmi", "_ocf", "_qs"):
+            x.pop(k, None)
+    q_cand.sort(key=lambda x: -x["score"])
+    tx_vals = [v for v in taiex if v]
+    tx_ma60 = sum(tx_vals[-60:]) / 60 if len(tx_vals) >= 60 else None
     return {
         "date": iso, "universeCount": len(state["stocks"]),
+        "taiexClose": tx_vals[-1] if tx_vals else None,
+        "taiexMa60": round(tx_ma60, 2) if tx_ma60 else None,
+        "taiexBelowMa60": bool(tx_ma60 and tx_vals and tx_vals[-1] < tx_ma60),
         "a": {"qualCount": len(a_all), "items": a_items},
         "b": {"qualCount": len(b_all), "items": b_items},
         "c": {"qualCount": len(a_all), "graceCount": len(grace),
               "items": c_items + grace},
+        "q": {"qualCount": len(q_cand), "items": q_cand[:15]},
     }
 
 
@@ -582,6 +756,18 @@ def main(now=None):
             fund["finDate"] = now.date().isoformat()
         except Exception as e:
             print(f"robust financials failed, keep previous: {e}")
+    qual_stale = (not fund.get("qual") or fund.get("qualVer") != 2 or
+                  fund.get("qualQuarter") != "%dQ%d" % known_quarter(now.date()) or
+                  (now.date() - datetime.strptime(fund.get("qualDate", "2000-01-01"), "%Y-%m-%d").date()).days > 14)
+    qual_updated = False
+    if qual_stale:
+        try:
+            qual, qual_q = fetch_quality(now.date())
+            qual_updated = True
+            fund["qual"], fund["qualQuarter"], fund["qualVer"] = qual, qual_q, 2
+            fund["qualDate"] = now.date().isoformat()
+        except Exception as e:
+            print(f"robust quality failed, keep previous: {e}")
     state["fund"] = fund
     save("ROBUSTSTATE.json", state)
     if not fund.get("rev") or not fund.get("fin"):
@@ -589,8 +775,8 @@ def main(now=None):
         return {"date": scan.get("date"), "fetched": fetched}
     days = {d["date"]: d for d in scan.get("days", [])}
     prev_day = days.get(max([k for k in days if k < state["date"]], default=None))
-    if state["date"] not in days or fetched or "c" not in days[state["date"]]:
-        day = scan_day(state, state["date"], fund["rev"], fund["fin"], prev_day)
+    if state["date"] not in days or fetched or qual_updated or "q" not in days[state["date"]]:
+        day = scan_day(state, state["date"], fund["rev"], fund["fin"], prev_day, fund.get("qual"))
         day["revYm"] = fund.get("revYm")
         day["finQuarter"] = fund.get("finQuarter")
         days[state["date"]] = day
@@ -602,11 +788,13 @@ def main(now=None):
           f"A qual={today['a']['qualCount']} top10={[p['code'] for p in today['a']['items']]} "
           f"B={len(today['b']['items'])} {[p['code'] for p in today['b']['items']]} "
           f"C={[p['code'] for p in today['c']['items']]} grace={today['c']['graceCount']} "
+          f"Q qual={today['q']['qualCount']} top15={[p['code'] for p in today['q']['items']]} "
           f"revYm={fund.get('revYm')} fin={fund.get('finQuarter')}")
     return {"date": state["date"], "fetched": fetched,
             "a": [p["code"] for p in today["a"]["items"]],
             "b": [p["code"] for p in today["b"]["items"]],
-            "c": [p["code"] for p in today["c"]["items"]]}
+            "c": [p["code"] for p in today["c"]["items"]],
+            "q": [p["code"] for p in today["q"]["items"]]}
 
 
 if __name__ == "__main__":

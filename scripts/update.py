@@ -365,10 +365,10 @@ def main():
                                "四檔ETF持股/資金流向(19:45揭露)",
                                "資金流向百分點FLOW(19:45成交值基準/盤中前端每30秒)",
                                "個股目錄收盤ALLS(19:45)", "MACD突破掃描MACDSCAN(19:45)",
-                               "穩健出量A/B/C掃描ROBUSTSCAN(19:45)", "選擇權OPTDATA/OPTEXTRA/OPTFUT(19:45)",
+                               "穩健出量A/B/C+品質趨勢2.6掃描ROBUSTSCAN(19:45)", "選擇權OPTDATA/OPTEXTRA/OPTFUT(19:45)",
                                "投信TRUSTP/TRUSTD(19:45)", "融資借券MARGIN/MARGINHIST(19:45)",
                                "權證通報WARRANT(19:45,MoneyDJ未更新時標pending)"]
-    manifest["snapshot"] = ["每日選股六策略(MACD/穩健出量除外)", "個股基本面"]
+    manifest["snapshot"] = ["每日選股六策略(MACD/穩健出量/品質趨勢除外)", "個股基本面"]
     manifest["note"] = ("輪動圖/個股RS/風度由 GitHub Actions 自動更新（盤中每5分鐘、15:10、19:45），"
                         f"報價來源 {source}，{delay_note}，報價時間 {rot['intraday']['quoteTime']}。"
                         "四檔 ETF 持股於 19:45 抓各投信官網揭露更新（15:10/盤中不覆蓋，保留前一揭露並標日期）；"
