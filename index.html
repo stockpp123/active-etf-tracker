@@ -1873,7 +1873,7 @@ function wchgRows(){
    強勢流入：pp>=+0.30 且當日漲幅>0；爆量關注：今日占比>=近20日平均3倍且 pp>=+0.10；
    量價背離警示（非買進，真背離才標）：量增價跌＝今日占比>前一交易日占比且股價下跌；
    量縮價漲＝今日占比<前一交易日、股價上漲且 pp<=-0.30（相對近20日也量縮才警示）。
-   量縮回檔（正向）：今日占比<前一交易日、股價小跌-3%~0且守五日線
+   量縮回檔（正向）：今日占比<前一交易日、股價小跌-3%~0且在五日線之上
    （五日線至前一交易日收盤，ma5 未取得不標）。 */
 function flowSignals(r){
   var out=[];
@@ -1882,7 +1882,7 @@ function flowSignals(r){
   if(r.share!=null&&r.prevShare!=null&&r.share>r.prevShare&&r.chg!=null&&r.chg<0)out.push({k:"warn",label:"背離警示·量增價跌"});
   if(r.share!=null&&r.prevShare!=null&&r.share<r.prevShare&&r.pp<=-0.30&&r.chg!=null&&r.chg>0)out.push({k:"warn",label:"背離警示·量縮價漲"});
   var px=r.price!=null?r.price:r.close;
-  if(r.share!=null&&r.prevShare!=null&&r.share<r.prevShare&&r.chg!=null&&r.chg>=-3&&r.chg<0&&px!=null&&r.ma5!=null&&px>=r.ma5)out.push({k:"pullback",label:"量縮回檔·守五日"});
+  if(r.share!=null&&r.prevShare!=null&&r.share<r.prevShare&&r.chg!=null&&r.chg>=-3&&r.chg<0&&px!=null&&r.ma5!=null&&px>=r.ma5)out.push({k:"pullback",label:"量縮回檔"});
   return out;
 }
 function flowSignalBadges(r){
@@ -1894,7 +1894,7 @@ function flowSignalBadges(r){
    資金流入強度35（pp封頂+1.00）＋爆量倍數25（今日占比/近20日平均，10倍封頂，log計）
    ＋族群同步20（族群pp加總排名10＋同族群流入檔數比例10）
    ＋股價表態20（漲0~5%最佳20、漲5~8%給14、漲逾8%給8追高扣分、平盤10、下跌遞減）
-   －真背離警示扣15＋量縮回檔守五日加5。 */
+   －真背離警示扣15＋量縮回檔加5。 */
 function flowAttachScores(rows){
   var groups={};
   rows.forEach(function(r){
@@ -1962,7 +1962,7 @@ function flowAIComment(rows,info){
   function sigNames(list){return list.slice(0,3).map(function(r){return esc(r.name)}).join('、')}
   h+='<p>買進訊號：強勢流入 '+sigStrong.length+' 檔'+(sigStrong.length?'（'+sigNames(sigStrong)+'）':'')
     +'、爆量關注 '+sigBurst.length+' 檔'+(sigBurst.length?'（'+sigNames(sigBurst)+'）':'')
-    +'、量縮回檔守五日 '+sigPull.length+' 檔'+(sigPull.length?'（'+sigNames(sigPull)+'）':'')
+    +'、量縮回檔 '+sigPull.length+' 檔'+(sigPull.length?'（'+sigNames(sigPull)+'）':'')
     +'、量價背離警示 '+sigWarn.length+' 檔'+(sigWarn.length?'（'+sigNames(sigWarn)+'）':'')+'。</p>';
   var sigScored=rows.filter(function(r){return flowSignals(r).some(function(x){return x.k!=="warn"})})
     .sort(function(a,b){return b.score-a.score}).slice(0,3);
@@ -1996,7 +1996,7 @@ function weightChgSection(){
     .sort(function(a,b){return b.score-a.score});
   h+='<div class="sub">'+label+'</div>'+flowAIComment(rows,info)
     +'<div class="sigfilter"><button type="button" data-wchgsig="1" class="'+(state.wchgSignalOnly?'on':'')+'" aria-pressed="'+!!state.wchgSignalOnly+'">只看訊號（'+sigRows.length+' 檔）</button>'
-    +'<span class="dim" style="font-size:12.5px">強勢流入＝pp≥+0.30 且上漲；爆量關注＝今日占比≥近20日平均3倍且 pp≥+0.10；量縮回檔＝占比低於前一日、小跌-3%~0且守五日線（至前一交易日）；背離警示（非買進）＝占比高於前一日但下跌（量增價跌）、或占比低於前一日且 pp≤-0.30 但上漲（量縮價漲）。綜合買進評分0-100＝流入強度35＋爆量倍數25＋族群同步20＋股價表態20（漲0~5%最佳、漲逾8%扣分）－真背離15＋量縮回檔5，未回測；只看訊號依評分排序。</span></div>'
+    +'<span class="dim" style="font-size:12.5px">強勢流入＝pp≥+0.30 且上漲；爆量關注＝今日占比≥近20日平均3倍且 pp≥+0.10；量縮回檔＝占比低於前一日、小跌-3%~0且股價在五日線之上（五日線至前一交易日）；背離警示（非買進）＝占比高於前一日但下跌（量增價跌）、或占比低於前一日且 pp≤-0.30 但上漲（量縮價漲）。綜合買進評分0-100＝流入強度35＋爆量倍數25＋族群同步20＋股價表態20（漲0~5%最佳、漲逾8%扣分）－真背離15＋量縮回檔5，未回測；只看訊號依評分排序。</span></div>'
     +'<div class="wchg" id="wchgBox">';
   var max=Math.max.apply(null,rows.map(function(r){return Math.abs(r.pp)}).concat([0.01]));
   function row(r,rank){
