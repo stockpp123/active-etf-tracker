@@ -48,13 +48,16 @@ def num(s):
 
 
 def fetch_day(ds):
-    """回傳 (amt, chg)；ds=YYYYMMDD。無資料（休市）回傳 (None, None)。"""
+    """回傳 (amt, chg, close)；ds=YYYYMMDD。無資料回傳 (None, None, None)。"""
     cache = f"/tmp/amt{ds}.json"
     amt = None
     if os.path.exists(cache):
         with open(cache, encoding="utf-8") as f:
-            amt = json.load(f)
+            cached = json.load(f)
+        if isinstance(cached, dict) and "amt" in cached:
+            return cached["amt"], cached.get("chg", {}), cached.get("close", {})
     chg = {}
+    close = {}
     if amt is None:
         tw = http_json(
             "https://www.twse.com.tw/exchangeReport/MI_INDEX"
@@ -64,12 +67,14 @@ def fetch_day(ds):
             if "每日收盤行情" in (t.get("title") or ""):
                 for r in t["data"]:
                     amt[r[0]] = num(r[4])
-                    close, diff = num(r[8]), num(r[10])
+                    cl, diff = num(r[8]), num(r[10])
+                    if cl:
+                        close[r[0]] = cl
                     sign = -1 if "green" in str(r[9]) else 1
-                    if close and close - sign * diff:
-                        chg[r[0]] = round(sign * diff / (close - sign * diff) * 100, 2)
+                    if cl and cl - sign * diff:
+                        chg[r[0]] = round(sign * diff / (cl - sign * diff) * 100, 2)
         if not amt:
-            return None, None
+            return None, None, None
         d = f"{ds[:4]}/{ds[4:6]}/{ds[6:]}"
         tp = http_json(
             "https://www.tpex.org.tw/www/zh-tw/afterTrading/otc"
@@ -77,10 +82,14 @@ def fetch_day(ds):
         for t in tp.get("tables", []):
             for r in t["data"]:
                 amt[r[0]] = num(r[8])
-                close, diff = num(r[2]), num(r[3])
-                if close and close - diff:
-                    chg[r[0]] = round(diff / (close - diff) * 100, 2)
-    return amt, chg
+                cl, diff = num(r[2]), num(r[3])
+                if cl:
+                    close[r[0]] = cl
+                if cl and cl - diff:
+                    chg[r[0]] = round(diff / (cl - diff) * 100, 2)
+        with open(cache, "w", encoding="utf-8") as f:
+            json.dump({"amt": amt, "chg": chg, "close": close}, f)
+    return amt, chg, close
 
 
 def constituents():
@@ -117,7 +126,7 @@ def main(now=None):
         ds = d.strftime("%Y%m%d")
         iso = d.strftime("%Y-%m-%d")
         if d.weekday() < 5 and iso not in have:
-            amt, chg = fetch_day(ds)
+            amt, chg, close = fetch_day(ds)
             if amt:
                 total_all = sum(amt.values())
                 total = sum(v for k, v in amt.items() if not k.startswith("00"))
@@ -126,11 +135,19 @@ def main(now=None):
                     "shares": {c: round(amt.get(c, 0) / total * 100, 4)
                                for c in codes},
                     "chg": {c: chg.get(c) for c in codes},
+                    "close": {c: close.get(c) for c in codes},
                 })
                 fetched.append(iso)
         d -= timedelta(days=1)
     history.sort(key=lambda h: h["date"])
     history = history[-21:]
+    for h in history[-6:]:
+        if not h.get("close"):
+            amt, chg, close = fetch_day(h["date"].replace("-", ""))
+            if close:
+                h["close"] = {c: close.get(c) for c in codes}
+            if chg and not any(v is not None for v in h.get("chg", {}).values()):
+                h["chg"] = {c: chg.get(c) for c in codes}
     if len(history) < 21:
         raise RuntimeError(f"FLOW history only {len(history)} days")
 
@@ -149,6 +166,11 @@ def main(now=None):
             "groups": s["groups"],
             "avg20": round(avg20, 4),
             "share": round(latest["shares"][c], 4),
+            "prevShare": round(history[-2]["shares"][c], 4),
+            "close": (latest.get("close") or {}).get(c),
+            "ma5": (round(sum((h.get("close") or {})[c] for h in history[-5:]) / 5, 2)
+                    if all((h.get("close") or {}).get(c) for h in history[-5:])
+                    else None),
             "pp": round(latest["shares"][c] - avg_prev, 4),
             "chg": latest["chg"].get(c) if latest["chg"].get(c) is not None
                    else s["lastChg"],
