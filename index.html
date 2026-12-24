@@ -3956,8 +3956,13 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
      var sectors=wchgSectorMap(),rows={};
      etfs.forEach(function(e){
        var s=DATA.etfs[e].summary,holdings=DATA.etfs[e].holdings;
-       if(!s.aum)return;
-       var navEst=s.aum*1e8;
+       var navEst=s.aum?s.aum*1e8:null;
+       if(!navEst){ /* 規模未取得（如00982A曾503）：以持股市值/權重反推淨資產 */
+         var ests=holdings.filter(function(h){return h.weight>0&&h.close})
+           .map(function(h){return h.lots*1000*h.close/(h.weight/100)}).sort(function(a,b){return a-b});
+         if(!ests.length)return;
+         navEst=ests[Math.floor(ests.length/2)];
+       }
        holdings.forEach(function(h){var qq=q[h.code];
          if(qq&&h.close)navEst+=h.lots*1000*(qq.price-h.close);});
        holdings.forEach(function(h){
