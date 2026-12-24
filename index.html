@@ -1871,16 +1871,17 @@ function wchgRows(){
 }
 /* 買進訊號標記（透明規則，成交值占比統計，不是投資建議）：
    強勢流入：pp>=+0.30 且當日漲幅>0；爆量關注：今日占比>=近20日平均3倍且 pp>=+0.10；
-   量價背離警示（非買進，真背離才標）：量增價跌＝今日占比>前一交易日占比且股價下跌；
-   量縮價漲＝今日占比<前一交易日、股價上漲且 pp<=-0.30（相對近20日也量縮才警示）。
-   量縮回檔（正向）：今日占比<前一交易日、股價小跌-3%~0且在五日線之上
+   量價背離（中性標記）：量增價跌＝今日占比>前一交易日占比且股價下跌；
+   量縮價漲＝今日占比<前一交易日、股價上漲且 pp<=-0.30（相對近20日也量縮）。
+   回測顯示背離後表現不差（量增價跌20日勝率52.6%、量縮價漲60日平均+11.62%），不扣分。
+   量縮回檔：今日占比<前一交易日、股價小跌-3%~0且在五日線之上
    （五日線至前一交易日收盤，ma5 未取得不標）。 */
 function flowSignals(r){
   var out=[];
   if(r.pp>=0.30&&r.chg!=null&&r.chg>0)out.push({k:"strong",label:"強勢流入"});
   if(r.avg20>0&&r.share!=null&&r.share>=3*r.avg20&&r.pp>=0.10)out.push({k:"burst",label:"爆量關注"});
-  if(r.share!=null&&r.prevShare!=null&&r.share>r.prevShare&&r.chg!=null&&r.chg<0)out.push({k:"warn",label:"背離警示·量增價跌"});
-  if(r.share!=null&&r.prevShare!=null&&r.share<r.prevShare&&r.pp<=-0.30&&r.chg!=null&&r.chg>0)out.push({k:"warn",label:"背離警示·量縮價漲"});
+  if(r.share!=null&&r.prevShare!=null&&r.share>r.prevShare&&r.chg!=null&&r.chg<0)out.push({k:"warn",label:"量價背離·量增價跌"});
+  if(r.share!=null&&r.prevShare!=null&&r.share<r.prevShare&&r.pp<=-0.30&&r.chg!=null&&r.chg>0)out.push({k:"warn",label:"量價背離·量縮價漲"});
   var px=r.price!=null?r.price:r.close;
   if(r.share!=null&&r.prevShare!=null&&r.share<r.prevShare&&r.chg!=null&&r.chg>=-3&&r.chg<0&&px!=null&&r.ma5!=null&&px>=r.ma5)out.push({k:"pullback",label:"量縮回檔"});
   return out;
@@ -1890,11 +1891,11 @@ function flowSignalBadges(r){
     return '<span class="sigbadge sig-'+x.k+'">'+x.label+'</span>';
   }).join("");
 }
-/* 綜合買進評分 0-100（未回測，僅把訊號條件量化排序，不是投資建議）：
+/* 綜合買進評分 0-100（依2021-12~2026-12回測修正，不是投資建議）：
    資金流入強度35（pp封頂+1.00）＋爆量倍數25（今日占比/近20日平均，10倍封頂，log計）
    ＋族群同步20（族群pp加總排名10＋同族群流入檔數比例10）
-   ＋股價表態20（漲0~5%最佳20、漲5~8%給14、漲逾8%給8追高扣分、平盤10、下跌遞減）
-   －真背離警示扣15＋量縮回檔加5。 */
+   ＋股價表態20（漲0~5%最佳20、漲5~8%給14、漲逾8%給8追高扣分、平盤10、下跌遞減），合計100。
+   回測後拿掉背離扣15與量縮回檔加5（背離後表現不差、量縮回檔最弱）。 */
 function flowAttachScores(rows){
   var groups={};
   rows.forEach(function(r){
@@ -1917,19 +1918,16 @@ function flowAttachScores(rows){
     else if(c>8)priceScore=8;
     else if(c===0)priceScore=10;
     else priceScore=Math.max(0,10+c*3);
-    var sigs=flowSignals(r);
-    var warn=sigs.some(function(x){return x.k==="warn"});
-    var pull=sigs.some(function(x){return x.k==="pullback"});
-    var total=ppScore+burstScore+groupScore+priceScore-(warn?15:0)+(pull?5:0);
+    var total=ppScore+burstScore+groupScore+priceScore;
     r.score=Math.round(Math.max(0,Math.min(100,total)));
-    r.scoreParts={pp:Math.round(ppScore),burst:Math.round(burstScore),group:Math.round(groupScore),price:Math.round(priceScore),warn:warn?-15:0,pull:pull?5:0};
+    r.scoreParts={pp:Math.round(ppScore),burst:Math.round(burstScore),group:Math.round(groupScore),price:Math.round(priceScore)};
   });
   return rows;
 }
 function flowScoreBadge(r){
   if(r.score==null)return "";
   var tier=r.score>=70?"score-hi":(r.score>=50?"score-mid":"score-lo");
-  return '<span class="scorebadge '+tier+'" title="綜合買進評分（未回測）：流入'+r.scoreParts.pp+'＋爆量'+r.scoreParts.burst+'＋族群'+r.scoreParts.group+'＋股價'+r.scoreParts.price+(r.scoreParts.warn?'－背離15':'')+(r.scoreParts.pull?'＋量縮回檔5':'')+'">評分 '+r.score+'</span>';
+  return '<span class="scorebadge '+tier+'" title="綜合買進評分（流入35＋爆量25＋族群20＋股價20）：流入'+r.scoreParts.pp+'＋爆量'+r.scoreParts.burst+'＋族群'+r.scoreParts.group+'＋股價'+r.scoreParts.price+'">評分 '+r.score+'</span>';
 }
 function flowAIComment(rows,info){
   if(!rows||!rows.length)return "";
@@ -1963,8 +1961,8 @@ function flowAIComment(rows,info){
   h+='<p>買進訊號：強勢流入 '+sigStrong.length+' 檔'+(sigStrong.length?'（'+sigNames(sigStrong)+'）':'')
     +'、爆量關注 '+sigBurst.length+' 檔'+(sigBurst.length?'（'+sigNames(sigBurst)+'）':'')
     +'、量縮回檔 '+sigPull.length+' 檔'+(sigPull.length?'（'+sigNames(sigPull)+'）':'')
-    +'、量價背離警示 '+sigWarn.length+' 檔'+(sigWarn.length?'（'+sigNames(sigWarn)+'）':'')+'。</p>';
-  var sigScored=rows.filter(function(r){return flowSignals(r).some(function(x){return x.k!=="warn"})})
+    +'、量價背離 '+sigWarn.length+' 檔'+(sigWarn.length?'（'+sigNames(sigWarn)+'）':'')+'。</p>';
+  var sigScored=rows.filter(function(r){return flowSignals(r).length})
     .sort(function(a,b){return b.score-a.score}).slice(0,3);
   if(sigScored.length)h+='<p>綜合買進評分前3：'+sigScored.map(function(r){
     return esc(r.name)+' <b class="num">'+r.score+'分</b>（'+fmtPP(r.pp)+'，'+(r.chg==null?'—':signed(r.chg,1)+'%')+'）';
@@ -1996,7 +1994,7 @@ function weightChgSection(){
     .sort(function(a,b){return b.score-a.score});
   h+='<div class="sub">'+label+'</div>'+flowAIComment(rows,info)
     +'<div class="sigfilter"><button type="button" data-wchgsig="1" class="'+(state.wchgSignalOnly?'on':'')+'" aria-pressed="'+!!state.wchgSignalOnly+'">只看訊號（'+sigRows.length+' 檔）</button>'
-    +'<span class="dim" style="font-size:12.5px">強勢流入＝pp≥+0.30 且上漲；爆量關注＝今日占比≥近20日平均3倍且 pp≥+0.10；量縮回檔＝占比低於前一日、小跌-3%~0且股價在五日線之上（五日線至前一交易日）；背離警示（非買進）＝占比高於前一日但下跌（量增價跌）、或占比低於前一日且 pp≤-0.30 但上漲（量縮價漲）。綜合買進評分0-100＝流入強度35＋爆量倍數25＋族群同步20＋股價表態20（漲0~5%最佳、漲逾8%扣分）－真背離15＋量縮回檔5，未回測；只看訊號依評分排序。</span></div>'
+    +'<span class="dim" style="font-size:12.5px">強勢流入＝pp≥+0.30 且上漲；爆量關注＝今日占比≥近20日平均3倍且 pp≥+0.10；量縮回檔＝占比低於前一日、小跌-3%~0且股價在五日線之上（五日線至前一交易日）；量價背離（中性標記）＝占比高於前一日但下跌（量增價跌）、或占比低於前一日且 pp≤-0.30 但上漲（量縮價漲）；回測顯示背離後表現不差，不扣分。綜合買進評分0-100＝流入強度35＋爆量倍數25＋族群同步20＋股價表態20（漲0~5%最佳、漲逾8%扣分）；只看訊號依評分排序。回測（2021-12~2026-12，214檔成分，訊號隔日開盤進場、含0.585%成本）：強勢流入60日勝率54.8%、平均+10.47%，評分≥70的60日勝率54.5%、平均+10.72%，但5日平均皆約-0.68%為負，短線追高不利；成分用今日名單回溯有倖存者偏差，絕對報酬高估。</span></div>'
     +'<div class="wchg" id="wchgBox">';
   var max=Math.max.apply(null,rows.map(function(r){return Math.abs(r.pp)}).concat([0.01]));
   function row(r,rank){
@@ -2021,7 +2019,7 @@ function weightChgSection(){
     h+=bottom.map(row).join("");
   }
   h+='</div>';
-  h+=plain("紅條向右＝這檔今天占全市場成交值的比重比近20日平均高（資金流入），綠條向左＝比重變低（資金流出），右欄為 pp 變化與該股當日漲跌%（紅漲綠跌）。占比變高不代表股價上漲，只代表今天的成交熱度相對過去20日集中到這檔。綜合買進評分與訊號為成交值占比統計的量化排序，不是投資建議；歷史樣本僅21天且無逐日漲跌資料，未做訊號隔日表現回測。點任一檔進個股頁。");
+  h+=plain("紅條向右＝這檔今天占全市場成交值的比重比近20日平均高（資金流入），綠條向左＝比重變低（資金流出），右欄為 pp 變化與該股當日漲跌%（紅漲綠跌）。占比變高不代表股價上漲，只代表今天的成交熱度相對過去20日集中到這檔。綜合買進評分與訊號為成交值占比統計的量化排序，不是投資建議；回測顯示60日小贏基準、5日為負，且有倖存者偏差。點任一檔進個股頁。");
   return h;
 }
 
