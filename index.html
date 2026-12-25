@@ -3793,6 +3793,23 @@ function scanView(){
   app.innerHTML=scanNote+'<div id="sigStrip">'+sigStripHtml()+"</div>"+robustSectionHtml("robustO");
   bindSegs();bindRobust("robustO");
 }
+var ROTDATA=null;
+/* STOCKRS：個股相對強度 RS／動能（與輪動圖同一 ToAlpha 公式，個股相對加權指數；2026-12-23 收盤正式值（輪動成分股；其餘快照個股至 2026-12-21，data[代號] 第 4 欄標明）；data[代號]=[RS,動能,近52週每5交易日一點的[RS,動能]軌跡]，快照範圍為輪動成分股、四檔 ETF 持股、投信榜與選股清單個股，收盤價經 FinMind 整理。 */
+var STOCKRS=null;
+/* 類股輪動圖 RRG（與 Muse 版同步）：橫軸相對強弱（右比大盤強）、縱軸動能（上越來越強），
+   皆以 100 為界；每 5 個交易日一點、軌跡長度由期間決定，大圓點是顯示日（預設最新交易日），
+   可播放近半年看各群順時針輪動（改善→領先→轉弱→落後）。點四象限任一區塊展開該區群組表。
+   資料為發布時快照（Muse 版 getRotation，資料日 2026-12-23 收盤正式值）：前 31 群分群與成分股對照 ToAlpha 輪動圖，工業電腦為本站新增第 32 群，
+   每群成分股每日報酬等權重平均連乘成群指數，相對加權指數計算。 */
+var ROTQ={
+  leading:{label:"領先",corner:"右上",desc:"比大盤強、還在變強",color:"#f6465d",bg:"rgba(246,70,93,0.10)"},
+  weakening:{label:"轉弱",corner:"右下",desc:"比大盤強、但在變弱",color:"#f5b921",bg:"rgba(245,185,33,0.08)"},
+  lagging:{label:"落後",corner:"左下",desc:"比大盤弱、還在變弱",color:"#1fc98b",bg:"rgba(31,201,139,0.08)"},
+  improving:{label:"改善",corner:"左上",desc:"比大盤弱、但在變強",color:"#6ea8fe",bg:"rgba(110,168,254,0.10)"}
+};
+var ROTQ_ORDER=["leading","weakening","lagging","improving"];
+var ROT_COLORS=["#f5b921","#f6465d","#1fc98b","#6ea8fe","#c084fc","#fb923c","#2dd4bf","#f472b6","#a3e635","#38bdf8","#facc15","#e879f9","#34d399","#f87171","#818cf8","#fbbf24","#4ade80","#60a5fa","#fb7185","#a78bfa","#22d3ee","#f97316","#84cc16","#ec4899","#14b8a6","#eab308","#3b82f6","#ef4444","#10b981","#d946ef","#0ea5e9","#5eead4"];
+var ROT={mode:"multi",sel:null,weeks:5,back:0,playing:false,timer:null,hover:null,openCalc:false,openCons:false,expanded:null,hoverQ:null,scrollQ:false,openGroup:null,openFrom:null,scrollG:false,sortKey:"rs",sortDir:-1};
 function rotQuadrant(p){if(p[0]>=100)return p[1]>=100?"leading":"weakening";return p[1]>=100?"improving":"lagging"}
 function rotColor(name){for(var i=0;i<ROTDATA.groups.length;i++)if(ROTDATA.groups[i].name===name)return ROT_COLORS[i%ROT_COLORS.length];return"#eef2f8"}
 function rotDefaultSel(){
