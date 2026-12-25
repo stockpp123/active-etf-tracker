@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""穩健出量 A/B/C 三版＋品質趨勢2.6 掃描（2026-12-24 回測定版，19:45 full 模式滾動）。
+"""穩健出量 A/B/C 三版＋品質趨勢2.6＋綜合聯集＋旺季品質 掃描（2026-12-24 回測定版，19:45 full 模式滾動）。
 
 共同條件：收盤>MA20、MA20>MA60、60日報酬>加權、20日均成交金額≥2,000萬元、
 出量（5日均量>20日均量1.3倍）、近1月營收YoY>5%、毛利率（單季）>20%。
@@ -398,7 +398,7 @@ def fetch_quality(today):
     單季值以累計差分。FCF 以營業現金流近似（資本支出整批不可得）。
     """
     y, q = known_quarter(today)
-    quarters = [prev_q(y, q, k) for k in range(6)]  # cur .. cur-5
+    quarters = [prev_q(y, q, k) for k in range(7)]  # cur..cur-6（單季差分需前一季，gmImp需5季）
     tables = {"inc": {}, "bs": {}, "cf": {}}
     jobs = []
     for (yy, qq) in quarters:
@@ -709,6 +709,53 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None):
         for k in ("_rev", "_roa", "_gmi", "_ocf", "_qs"):
             x.pop(k, None)
     q_cand.sort(key=lambda x: -x["score"])
+    # W版「旺季品質」：只在11-2月進場，其餘月份空手（季節性）；
+    # 毛利率改善>0（最新單季毛利率高於前4季平均，qual[2]）、ROE>10%、
+    # 20日均成交金額≥1,000萬元（回測流動性底線），趨勢效率+毛利改善
+    # 百分位排序挑前10（回測排序為趨勢效率+營收加速，每日掃描無營收
+    # 歷史以毛利改善近似，頁面標明）。回測勝率60.1%/盈虧比2.90/
+    # 年化+16.9%/回撤-18.3%（含空手期；30,000策略搜尋挑選，過度配適）。
+    season_on = int(iso[5:7]) in (11, 12, 1, 2)
+    w_cand = []
+    if season_on:
+        for code, s in state["stocks"].items():
+            name, market, closes, vols, amts, months, chg, vol = s
+            if len(closes) < 61 or len(amts) < 20:
+                continue
+            qq = (qual or {}).get(code)
+            if not qq or qq[2] is None or qq[2] <= 0:
+                continue
+            roe, gm = fin.get(code, [None, None])
+            if roe is None or roe <= 10:
+                continue
+            amt20 = sum(amts[-20:]) / 20
+            if amt20 < 1000:
+                continue
+            rets = [closes[i] / closes[i-1] - 1 for i in range(len(closes)-59, len(closes)) if closes[i-1]]
+            denom = sum(abs(r) for r in rets)
+            er = abs(closes[-1] / closes[-61] - 1) / denom if denom else 0
+            mk = month_k(months, cur_ym)
+            rev_yoy = rev.get(code)
+            w_cand.append({
+                "code": code, "name": name, "market": market, "close": closes[-1],
+                "changePct": chg, "volumeLots": vol,
+                "revYoy": round(rev_yoy, 2) if rev_yoy is not None else None,
+                "roe": roe, "gm": gm, "gmImp": qq[2], "er60": round(er, 3),
+                "monthK": round(mk, 1) if mk is not None else None,
+                "amt20Yi": round(amt20 / 10000, 2), "_er": er, "_gmi": qq[2],
+            })
+        if w_cand:
+            r_er = pct_ranks([x["_er"] for x in w_cand])
+            r_gmi = pct_ranks([x["_gmi"] for x in w_cand])
+            for i, x in enumerate(w_cand):
+                x["score"] = round((r_er[i] + r_gmi[i]) / 2 * 100, 1)
+        prev_wmap = {x["code"]: x for x in ((prev_day or {}).get("w", {}) or {}).get("items", [])}
+        for x in w_cand:
+            pp = prev_wmap.get(x["code"])
+            x["extend"] = bool(pp)
+            x["streak"] = (pp.get("streak", 1) + 1) if pp else 1
+            x.pop("_er", None); x.pop("_gmi", None)
+        w_cand.sort(key=lambda x: -x["score"])
     tx_vals = [v for v in taiex if v]
     tx_ma60 = sum(tx_vals[-60:]) / 60 if len(tx_vals) >= 60 else None
     return {
@@ -724,6 +771,8 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None):
         "u": {"qualCount": len(union_items(b_items, q_cand[:15])),
               "items": union_items(b_items, q_cand[:15],
                                    ((prev_day or {}).get("u", {}) or {}).get("items"))},
+        "w": {"qualCount": len(w_cand), "seasonOn": season_on,
+              "items": w_cand[:10]},
     }
 
 
@@ -784,7 +833,7 @@ def main(now=None):
             fund["finDate"] = now.date().isoformat()
         except Exception as e:
             print(f"robust financials failed, keep previous: {e}")
-    qual_stale = (not fund.get("qual") or fund.get("qualVer") != 2 or
+    qual_stale = (not fund.get("qual") or fund.get("qualVer") != 3 or
                   fund.get("qualQuarter") != "%dQ%d" % known_quarter(now.date()) or
                   (now.date() - datetime.strptime(fund.get("qualDate", "2000-01-01"), "%Y-%m-%d").date()).days > 14)
     qual_updated = False
@@ -792,7 +841,7 @@ def main(now=None):
         try:
             qual, qual_q = fetch_quality(now.date())
             qual_updated = True
-            fund["qual"], fund["qualQuarter"], fund["qualVer"] = qual, qual_q, 2
+            fund["qual"], fund["qualQuarter"], fund["qualVer"] = qual, qual_q, 3
             fund["qualDate"] = now.date().isoformat()
         except Exception as e:
             print(f"robust quality failed, keep previous: {e}")
@@ -803,13 +852,16 @@ def main(now=None):
         return {"date": scan.get("date"), "fetched": fetched}
     days = {d["date"]: d for d in scan.get("days", [])}
     prev_day = days.get(max([k for k in days if k < state["date"]], default=None))
-    if state["date"] not in days or fetched or qual_updated or "u" not in days[state["date"]]:
+    if state["date"] not in days or fetched or qual_updated or "w" not in days[state["date"]] or days[state["date"]].get("w", {}).get("pending"):
         day = scan_day(state, state["date"], fund["rev"], fund["fin"], prev_day, fund.get("qual"))
         day["revYm"] = fund.get("revYm")
         day["finQuarter"] = fund.get("finQuarter")
         days[state["date"]] = day
     for k in sorted(days):
         d = days[k]
+        if "w" not in d:
+            d["w"] = {"qualCount": 0, "seasonOn": int(k[5:7]) in (11, 12, 1, 2),
+                      "items": [], "pending": True}
         if "u" not in d and "b" in d and "q" in d:
             prev_u = None
             earlier = [x for x in sorted(days) if x < k]
