@@ -339,7 +339,7 @@ def main():
             etf_info["robust"] = robust_info
         except Exception as e:
             print(f"ROBUST scan failed, keep previous: {e}")
-        for mod_name in ["options_update", "trust_update", "margin_update", "warrant_update"]:
+        for mod_name in ["options_update", "trust_update", "margin_update", "warrant_update", "tdcc_update"]:
             try:
                 mod = __import__(mod_name)
                 info = mod.main(now)
@@ -367,7 +367,8 @@ def main():
                                "個股目錄收盤ALLS(19:45)", "MACD突破掃描MACDSCAN(19:45)",
                                "穩健出量A/B/C+品質趨勢2.6掃描ROBUSTSCAN(19:45)", "選擇權OPTDATA/OPTEXTRA/OPTFUT(19:45)",
                                "投信TRUSTP/TRUSTD(19:45)", "融資借券MARGIN/MARGINHIST(19:45)",
-                               "權證通報WARRANT(19:45,MoneyDJ未更新時標pending)"]
+                               "權證通報WARRANT(19:45,MoneyDJ未更新時標pending)",
+                               "大戶籌碼TDCC(19:45,集保週資料與上週比較)"]
     manifest["snapshot"] = ["每日選股六策略(MACD/穩健出量/品質趨勢除外)", "個股基本面"]
     manifest["note"] = ("輪動圖/個股RS/風度由 GitHub Actions 自動更新（盤中每5分鐘、15:10、19:45），"
                         f"報價來源 {source}，{delay_note}，報價時間 {rot['intraday']['quoteTime']}。"
@@ -417,6 +418,12 @@ def main():
             manifest["files"][name] = {"file": f"data/{name}.json", "date": obj.get(key), "source": src}
         except Exception:
             pass
+    try:
+        td = load("TDCC.json")
+        manifest["files"]["TDCC"] = {"file": "data/TDCC.json", "date": td.get("date"),
+            "source": "TDCC集保戶股權分散表，19:45抓最新週與上週比較（scripts/tdcc_update.py）"}
+    except Exception:
+        pass
     try:
         w = load("WARRANT.json")
         manifest["files"]["WARRANT"] = {"file": "data/WARRANT.json",
