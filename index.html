@@ -539,7 +539,7 @@ table.ftbl tbody tr:hover td{background:rgba(255,255,255,.025)}
 .tdcctbl .tcode{color:var(--dim);font-size:12.5px;margin-left:6px}
 .tdtag{display:inline-block;border:1px solid #6b5510;color:var(--accent);border-radius:6px;padding:0 6px;font-size:11.5px;margin-left:6px;vertical-align:1px;white-space:nowrap}
 .tdtag.robot{border-color:#14532d;color:#5ee0b8}
-.tdcckey{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;margin-top:14px;line-height:1.8;font-size:14.5px}
+.tdcckey{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;margin:14px 0 4px;line-height:1.8;font-size:14.5px}
 @media(max-width:680px){.tdcctbl{font-size:12.5px}.tdcctbl th,.tdcctbl td{padding:8px 4px}.tdcctbl td.tname{min-width:104px}.tdcctbl td.tname b{font-size:13.5px}.tdtag{margin-left:3px;font-size:10.5px;padding:0 4px}}
 /* 權證通報 */
 .warrctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0 4px}
@@ -4296,11 +4296,46 @@ function tdccView(){
   }).join("");
   var top=(d.gain||[])[0];
   var robotIn=(d.gain||[]).slice(0,25).filter(function(r){return robot[r.code]});
+  function nz(x){return x==null?0:x}
+  function peoplePct(r){return fmt(Math.abs(nz(r.peopleDelta))/Math.max(nz(r.people)-nz(r.peopleDelta),1)*100,1)}
+  function brief(r){return '<b>'+esc(r.name)+'</b> '+r.code+' 大戶 '+sgn(r.bigDelta)+'／千張 '+sgn(r.kDelta)+'／散戶 '+(r.retailDelta==null?"—":sgn(r.retailDelta))+'，持股 '+fmt(r.bigPct,2)+'%'+(r.streak2?'，連2週':'')}
+  var gain25=(d.gain||[]).slice(0,25),gain50=(d.gain||[]).slice(0,50),lossTop=(d.loss||[]).slice(0,3);
+  var streak25=gain25.filter(function(r){return r.streak2});
+  var upgrade25=gain25.filter(function(r){return r.upgrade});
+  var keyHtml="";
+  if(top){
+    keyHtml='<div class="tdcckey"><b>重點</b><br>'
+     +'・<b>本週總覽</b>（'+d.date+' vs '+d.compareDate+'，全上市櫃 '+fmt(d.universe)+' 檔）：400張大戶占比週增 ≥1個百分點 <b class="up">'+fmt(d.gainCount1pp)+' 檔</b>、週減 ≥1個百分點 <b class="down">'+fmt(d.lossCount1pp)+' 檔</b>'
+     +(nz(d.lossCount1pp)>nz(d.gainCount1pp)?'，減少的檔數比增加多，全市場籌碼整體偏向分散，週增榜前段屬於逆勢集中、更值得逐檔看':'，增加的檔數比減少多，全市場籌碼整體偏向集中')
+     +'；週增第50名門檻約 '+sgn(gain50.length?gain50[gain50.length-1].bigDelta:0)+' 個百分點。<br>'
+     +'・<b>集中最明顯：'+esc(top.name)+' '+top.code+'</b>（'+esc(industryOf(top.code)||top.market)+'）400張大戶 '+sgn(top.bigDelta)+' 個百分點（持股占比 '+fmt(top.bigPct-top.bigDelta,2)+'% → '+fmt(top.bigPct,2)+'%）、千張 '+sgn(top.kDelta)+'、400–1000張中大戶 '+sgn(nz(top.midDelta))+'、散戶 '+(top.retailDelta==null?"—":sgn(top.retailDelta))+'%'
+     +(top.upgrade?'，屬「中大戶升格」：中大戶占比降、千張占比升，籌碼往更大戶移動':'')
+     +'；大戶多出約 '+fmt(Math.abs(nz(top.bigSharesDeltaLots))) +' 張（約 '+fmt(Math.abs(nz(top.bigSharesDeltaLots))/10000,1)+' 萬張），千張人數 '+fmt(nz(top.kPeople)-nz(top.kPeopleDelta))+' → '+fmt(nz(top.kPeople))+' 人，股東人數 '+fmt(nz(top.people))+' 人（週'+(nz(top.peopleDelta)<0?'少 ':'多 ')+fmt(Math.abs(nz(top.peopleDelta)))+' 人、'+peoplePct(top)+'%）'
+     +(top.streak2?'；而且連2週增加，前一週也增 '+sgn(nz(top.prevDelta))+' 個百分點，兩週合計約 '+sgn(top.bigDelta+nz(top.prevDelta))+' 個百分點':'')
+     +(Math.abs(nz(top.capChg))<0.05?'；本週總股數幾乎沒變，不是股本變動墊出來的':'；本週總股數變化 '+sgn(nz(top.capChg))+'%，要留意股本變動影響')
+     +'。<br>'
+     +'・<b>週增前5名</b>：'+gain25.slice(0,5).map(brief).join('；')+'。<br>'
+     +'・<b>連2週集中</b>：週增前25名中有 '+streak25.length+' 檔連2週增加'
+     +(streak25.length?'（'+streak25.slice(0,8).map(function(r){return esc(r.name)+' 兩週約 '+sgn(r.bigDelta+nz(r.prevDelta))}).join('、')+(streak25.length>8?' 等':'')+'）':'')
+     +'；連續兩週都往大戶集中，通常比單週跳升更像有計畫地吸籌，但也要搭配股價位置看，漲多後的大戶增持可能是追價而非低接。<br>'
+     +'・<b>中大戶升格</b>：週增前25名中有 '+upgrade25.length+' 檔'
+     +(upgrade25.length?'（'+upgrade25.map(function(r){return esc(r.name)}).join('、')+'）':'')
+     +'，代表400–1000張持股占比下降、千張以上占比上升，籌碼由中大戶往千張大戶移動。<br>'
+     +(robotIn.length?'・<b>機器人族群</b>前25名占 '+robotIn.length+' 檔：'+robotIn.map(function(r){return esc(r.name)+' '+r.code+' '+sgn(r.bigDelta)+'（千張 '+sgn(r.kDelta)+'、散戶 '+(r.retailDelta==null?"—":sgn(r.retailDelta))+'）'}).join('、')+'，族群同步集中比單一檔更值得留意。<br>':"")
+     +gain25.map(function(r,i){return {r:r,i:i}}).filter(function(x){return x.r.capChg>=1&&x.r.totalDeltaLots!=null&&x.r.capPadPp!=null}).slice(0,3).map(function(x){
+        var r=x.r;
+        return '・<b>股本變動要扣掉看：'+esc(r.name)+' '+r.code+'</b> 大戶 '+sgn(r.bigDelta)+' 排第'+(x.i+1)+'（千張 '+sgn(r.kDelta)+'、散戶 '+(r.retailDelta==null?"—":sgn(r.retailDelta))+'、持股 '+fmt(r.bigPct,2)+'%）：本週總股數增 '+fmt(r.capChg,2)+'%（'+fmt(r.totalDeltaLots)+' 張），就算新股全歸大戶，最多也只墊高 '+fmt(r.capPadPp,2)+' 個百分點，扣掉後仍約增 '+fmt(r.bigDelta-r.capPadPp,2)+' 個百分點，其餘是真集中；股東人數 '+fmt(nz(r.people))+' 人（週'+(nz(r.peopleDelta)<0?'少 ':'多 ')+fmt(Math.abs(nz(r.peopleDelta)))+' 人）。<br>';
+      }).join('')
+     +(lossTop.length?'・<b>分散最明顯（週減前3名）</b>：'+lossTop.map(brief).join('；')+'；大戶占比下降、散戶增加，代表籌碼往散戶分散，追高要更小心。<br>':"")
+     +'・<b>怎麼看</b>：優先看「連2週＋千張同步增加＋散戶下降＋股東人數減少」同時出現的股票；只看大戶Δ單一數字容易被股本變動、ETF申贖或法人調倉誤導，大戶集中也不等於必漲。'
+     +'</div>';
+  }
   var h='<h2>大戶籌碼分層・'+(dir==="gain"?"週增":"週減")+' TOP 50</h2>'
    +'<div class="sub">集保股權分散表｜千張大戶・400張大戶・散戶｜依400張以上持股占比週變化排序'
    +'（大戶Δ／千張Δ為百分點，散戶Δ為未達400張持有股數週變化率%）。資料日期 <b class="num">'+d.date+'</b>，'
    +'與前一週 <b class="num">'+d.compareDate+'</b> 比較；全上市櫃普通股 '+fmt(d.universe)+' 檔，'
    +'已排除總股數週變化超過5%的股本變動個股 '+fmt(d.excludedCapChange)+' 檔。</div>'
+   +keyHtml
    +'<div class="scanchips"><span class="scanchip">大戶＝400張以上</span><span class="scanchip">千張＝1000張以上</span>'
    +'<span class="scanchip">連2週＝前一週400張占比也增 ≥0.1pp</span>'
    +'<span class="scanchip">中大戶升格＝400–1000張占比降且千張占比升</span></div>'
@@ -4311,19 +4346,6 @@ function tdccView(){
    +'<th>大戶Δ</th><th>千張Δ</th><th>散戶Δ</th><th>持股%</th></tr></thead><tbody>'
    +(body||'<tr><td colspan="7" class="dim" style="text-align:center">無符合</td></tr>')
    +'</tbody></table></div>';
-  if(top){
-    h+='<div class="tdcckey"><b>重點</b><br>'
-     +'・<b>'+esc(top.name)+'</b> 400張 '+sgn(top.bigDelta)+'、千張 '+sgn(top.kDelta)
-     +'：大戶多出約 '+fmt(Math.abs(top.bigSharesDeltaLots)/10000,1)+' 萬張，千張人數 '
-     +fmt(top.kPeople-top.kPeopleDelta)+'→'+fmt(top.kPeople)+'，股東人數'+(top.peopleDelta<0?"少 ":"多 ")
-     +fmt(Math.abs(top.peopleDelta)/Math.max(top.people-top.peopleDelta,1)*100,1)+'%<br>'
-     +(robotIn.length?'・機器人族群前25名占 '+robotIn.length+' 檔：'+robotIn.map(function(r){return esc(r.name)+' '+sgn(r.bigDelta)}).join('、')+'<br>':"")
-     +'・全市場400張增 ≥1個百分點 <b class="up">'+fmt(d.gainCount1pp)+' 檔</b>、減 ≥1個百分點 <b class="down">'+fmt(d.lossCount1pp)+' 檔</b>'
-     +(d.gain||[]).slice(0,25).map(function(r,i){return {r:r,i:i}}).filter(function(x){return x.r.capChg>=1&&x.r.totalDeltaLots!=null&&x.r.capPadPp!=null}).slice(0,3).map(function(x){
-        return '<br>・<b>'+esc(x.r.name)+'</b> '+sgn(x.r.bigDelta)+' 排第'+(x.i+1)+'：本週總股數增 '+fmt(x.r.capChg,2)+'%（'+fmt(x.r.totalDeltaLots)+' 張），就算新股全歸大戶，最多也只墊高 '+fmt(x.r.capPadPp,2)+' 個百分點，其餘是真集中';
-      }).join('')
-     +'</div>';
-  }
   h+='<div class="sub" style="font-size:12.5px;margin-top:14px">紅＝增、綠＝減。資料來源：TDCC 集保戶股權分散表（每週最後一個營業日後公布，19:45完整版自動抓取並與上週比較；官方只給最新一週，本站自行存檔逐週累積）。'
    +'大戶占比上升代表籌碼往大戶集中，不等於必漲，也可能是股本變動、ETF申贖或法人調倉，僅供參考，不構成投資建議。</div>';
   app.innerHTML=h;
