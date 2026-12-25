@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""穩健出量 A/B/C 三版＋品質趨勢2.6＋綜合聯集＋旺季品質＋週K突破 掃描（2026-12-24 回測定版，19:45 full 模式滾動）。
+"""穩健出量 A/B/C 三版＋品質趨勢2.6＋綜合聯集＋旺季品質＋週K突破＋週月均衡 掃描（2026-12-24 回測定版，19:45 full 模式滾動）。
 
 共同條件：收盤>MA20、MA20>MA60、60日報酬>加權、20日均成交金額≥2,000萬元、
 出量（5日均量>20日均量1.3倍）、近1月營收YoY>5%、毛利率（單季）>20%。
@@ -17,6 +17,14 @@ Q版「品質趨勢2.6」：營收YoY>7.5%、品質8項≥6（ROA>0、ROA連2季
   年化+30.91%/回撤-24.72%/約14.5檔（22萬組搜尋挑選，過度配適風險高，
   再平衡日偏移勝率崩至約49-53%）。注意：整批資本支出資料不可得，
   每日掃描FCF以營業現金流（MOPS t163sb20）近似，與回測FCF口徑略有差異。
+WM版「週月均衡」（2026-12-25 週/月指標1000策略第2名）：只用上一完整週/月
+  指標——週MACD柱>0、週趨勢（週收>週MA10>週MA20）、月量>前3月均量、
+  月K>70、月MA6乖離-3%~8%，20日均成交金額≥1,000萬元，自由現金流
+  （每日掃描以營業現金流÷資產近似）+52週報酬+週K百分位等權排序挑前8檔。
+  回測（只抱60日嚴格出場、不延抱）勝率63.31%/盈虧比2.16/年化+27.44%/
+  回撤-18.06%/約6.6檔/278筆；20年61.47%/2.03/+18.21%/-22.32%。
+  1000個策略搜尋挑選，過度配適風險仍在；週MACD/週K以state存的72週
+  未還原價計算（暖機截斷），與回測長歷史還原價略有差異，頁面標明。
 贏家延抱標記：前一交易日也在同一版入選名單者標「延抱」並計連續入選天數
   （回測延抱為60日再平衡時仍符合續抱；每日掃描以連續入選呈現）。
 回測（2016-2026全上市櫃、60日再平衡、大盤<MA60減半、成本0.585%）：
@@ -152,7 +160,8 @@ def fetch_day(ds):
 
 def apply_day(state, iso, rows, taiex):
     """state.stocks[code]=[name,market,closes61,vols20,amts20,months24,chg,volLots,weeks72]
-    weeks=[[isoYear*100+isoWeek,週高,週收,週量張],...]（週K突破用）"""
+    months=[[yyyymm,月高,月低,月收,月量張],...]（月量週月均衡用，舊state無第5欄）
+    weeks=[[isoYear*100+isoWeek,週高,週收,週量張,週低],...]（週低週K用，舊state無第5欄）"""
     ym = iso[:4] + iso[5:7]
     for code, (name, market, close, chg, high, low, vol, amt) in rows.items():
         s = state["stocks"].get(code)
@@ -169,8 +178,12 @@ def apply_day(state, iso, rows, taiex):
         if months and months[-1][0] == ym:
             m = months[-1]
             m[1] = max(m[1], high); m[2] = min(m[2], low); m[3] = close
+            if len(m) < 5:
+                m.append(vol)
+            else:
+                m[4] += vol
         else:
-            months.append([ym, high, low, close])
+            months.append([ym, high, low, close, vol])
             s[5] = months[-24:]
     _d = datetime.strptime(iso, "%Y-%m-%d").date()
     _wk = _d.isocalendar()[0] * 100 + _d.isocalendar()[1]
@@ -179,8 +192,12 @@ def apply_day(state, iso, rows, taiex):
         if weeks and weeks[-1][0] == _wk:
             w = weeks[-1]
             w[1] = max(w[1], high); w[2] = close; w[3] += vol
+            if len(w) < 5:
+                w.append(low)
+            else:
+                w[4] = min(w[4], low)
         elif not weeks or weeks[-1][0] < _wk:
-            weeks.append([_wk, high, close, vol])
+            weeks.append([_wk, high, close, vol, low])
             state["stocks"][code][8] = weeks[-72:]
     if taiex:
         state["taiex"] = (state.get("taiex") or [])[-60:] + [taiex]
@@ -218,17 +235,17 @@ def seed_from_local(state, base):
         for d, c, h, l, v, a in rows:
             k = f"{d.year}{d.month:02d}"
             if k in months:
-                m = months[k]; m[1] = max(m[1], h); m[2] = min(m[2], l); m[3] = c
+                m = months[k]; m[1] = max(m[1], h); m[2] = min(m[2], l); m[3] = c; m[4] += v
             else:
-                months[k] = [k, h, l, c]
+                months[k] = [k, h, l, c, v]
         chg = round((rows[-1][1] / rows[-2][1] - 1) * 100, 2) if len(rows) > 1 else 0
         weeks = {}
         for d, c, h, l, v, a in rows:
             k = d.isocalendar()[0] * 100 + d.isocalendar()[1]
             if k in weeks:
-                w = weeks[k]; w[1] = max(w[1], h); w[2] = c; w[3] += v
+                w = weeks[k]; w[1] = max(w[1], h); w[2] = c; w[3] += v; w[4] = min(w[4], l)
             else:
-                weeks[k] = [k, h, c, v]
+                weeks[k] = [k, h, c, v, l]
         state["stocks"][code] = [name, "tse" if mkt == "twse" else "tpex", closes,
                                  [r[4] for r in rows][-20:], [r[5] for r in rows][-20:],
                                  [months[k] for k in sorted(months)][-24:], chg, rows[-1][4],
@@ -546,6 +563,31 @@ def month_k(months, cur_ym):
     return K
 
 
+def week_k(weeks):
+    """週K（KD 9,3,3，weeks=[[wk,高,收,量,低],...]完整週）。"""
+    K = D = 50.0
+    for t, w in enumerate(weeks):
+        win = weeks[max(0, t - 8):t + 1]
+        h9 = max(x[1] for x in win); l9 = min(x[4] for x in win); c = w[2]
+        rsv = 50.0 if h9 <= l9 else (c - l9) / (h9 - l9) * 100
+        K = 2 / 3 * K + 1 / 3 * rsv
+        D = 2 / 3 * D + 1 / 3 * K
+    return K
+
+
+def macd_hist(closes):
+    """MACD(12,26,9) 柱（EMA遞迴，adjust=False同回測）。"""
+    def ema(vals, span):
+        k = 2 / (span + 1); out = []
+        for v in vals:
+            out.append(v if not out else out[-1] + k * (v - out[-1]))
+        return out
+    e12, e26 = ema(closes, 12), ema(closes, 26)
+    macd = [a - b for a, b in zip(e12, e26)]
+    sig = ema(macd, 9)
+    return macd[-1] - sig[-1]
+
+
 def pct_ranks(vals):
     order = sorted(range(len(vals)), key=lambda i: vals[i])
     ranks = [0.0] * len(vals)
@@ -833,6 +875,80 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None):
         x["streak"] = (pp.get("streak", 1) + 1) if pp else 1
         x.pop("_wvr", None); x.pop("_brk", None)
     k_cand.sort(key=lambda x: -x["score"])
+    # WM版「週月均衡」：只用上一完整週/月（同回測，不用未完成週/月）。
+    # 週MACD柱>0、週收>週MA10>週MA20、月量/前3月均量>1.0、月K>70、
+    # 月MA6乖離(-3%,8%)、20日均成交金額≥1,000萬元；排序自由現金流
+    # （營業現金流÷資產近似）+52週報酬+週K百分位等權挑前8。
+    _iso_d = datetime.strptime(iso, "%Y-%m-%d").date()
+    _cur_wk = _iso_d.isocalendar()[0] * 100 + _iso_d.isocalendar()[1]
+    wm_cand, wm_ready = [], 0
+    for code, s in state["stocks"].items():
+        if len(s) < 9 or len(s[4]) < 20:
+            continue
+        name, market, closes, vols, amts, months, chg, vol = s[:8]
+        weeks_done = [w for w in s[8] if w[0] < _cur_wk]
+        months_done = [m for m in months if m[0] < cur_ym]
+        if (len(weeks_done) < 53 or len(months_done) < 6
+                or any(len(w) < 5 for w in weeks_done[-9:])
+                or any(len(m) < 5 for m in months_done[-4:])):
+            continue
+        wm_ready += 1
+        amt20 = sum(amts[-20:]) / 20
+        if amt20 < 1000:
+            continue
+        wcloses = [w[2] for w in weeks_done]
+        wma10 = sum(wcloses[-10:]) / 10
+        wma20 = sum(wcloses[-20:]) / 20
+        if not (wcloses[-1] > wma10 > wma20):
+            continue
+        hist = macd_hist(wcloses)
+        if hist <= 0:
+            continue
+        mk = month_k(months, cur_ym)
+        if mk is None or mk <= 70:
+            continue
+        mcloses = [m[3] for m in months_done]
+        mbias6 = mcloses[-1] / (sum(mcloses[-6:]) / 6) - 1
+        if not (-0.03 < mbias6 < 0.08):
+            continue
+        mvol_prev3 = sum(m[4] for m in months_done[-4:-1]) / 3
+        if not mvol_prev3:
+            continue
+        mvol_ratio = months_done[-1][4] / mvol_prev3
+        if mvol_ratio <= 1.0:
+            continue
+        qq = (qual or {}).get(code)
+        ocf_a = qq[3] if qq else None
+        roe, gm = fin.get(code, [None, None])
+        rev_yoy = rev.get(code)
+        wk_val = week_k(weeks_done)
+        wret52 = wcloses[-1] / wcloses[-53] - 1
+        wm_cand.append({
+            "code": code, "name": name, "market": market, "close": closes[-1],
+            "changePct": chg, "volumeLots": vol,
+            "revYoy": round(rev_yoy, 2) if rev_yoy is not None else None,
+            "roe": roe, "gm": gm, "monthK": round(mk, 1),
+            "monthBias6Pct": round(mbias6 * 100, 2),
+            "monthVolRatio": round(mvol_ratio, 2),
+            "weekK": round(wk_val, 1),
+            "weekRet52Pct": round(wret52 * 100, 2),
+            "weekMacdHistPct": round(hist / wcloses[-1] * 100, 3) if wcloses[-1] else None,
+            "ocfA": ocf_a, "amt20Yi": round(amt20 / 10000, 2),
+            "_fcf": ocf_a if ocf_a is not None else -1e9,
+            "_wret52": wret52, "_wk": wk_val,
+        })
+    if wm_cand:
+        ranks = [pct_ranks([x[k] for x in wm_cand]) for k in ("_fcf", "_wret52", "_wk")]
+        for i, x in enumerate(wm_cand):
+            x["score"] = round(sum(r[i] for r in ranks) / 3 * 100, 1)
+    prev_wmmap = {x["code"]: x for x in ((prev_day or {}).get("wm", {}) or {}).get("items", [])}
+    for x in wm_cand:
+        pp = prev_wmmap.get(x["code"])
+        x["extend"] = bool(pp)
+        x["streak"] = (pp.get("streak", 1) + 1) if pp else 1
+        for k in ("_fcf", "_wret52", "_wk"):
+            x.pop(k, None)
+    wm_cand.sort(key=lambda x: -x["score"])
     weeks_ready = sum(1 for s in state["stocks"].values() if len(s) >= 9 and len(s[8]) >= 61)
     tx_vals = [v for v in taiex if v]
     tx_ma60 = sum(tx_vals[-60:]) / 60 if len(tx_vals) >= 60 else None
@@ -853,6 +969,8 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None):
               "items": w_cand[:10]},
         "k": {"qualCount": len(k_cand), "items": k_cand[:10],
               "pending": weeks_ready < 500},
+        "wm": {"qualCount": len(wm_cand), "items": wm_cand[:8],
+               "pending": wm_ready < 500},
     }
 
 
@@ -933,6 +1051,64 @@ def main(now=None):
             if len(s) >= 9:
                 s[8] = s[8][-72:]
         print(f"robust weeks backfill done ready={sum(1 for s in state['stocks'].values() if len(s)>=9 and len(s[8])>=61)}")
+    # 週月均衡需週低與月量：舊state無此欄時往回抓約460曆日補（一次性）
+    def _wm_ready(st):
+        _d0 = datetime.strptime(st["date"], "%Y-%m-%d").date()
+        _wk0 = _d0.isocalendar()[0] * 100 + _d0.isocalendar()[1]
+        _ym0 = st["date"][:4] + st["date"][5:7]
+        n = 0
+        for s in st["stocks"].values():
+            if len(s) < 9:
+                continue
+            wd = [w for w in s[8] if w[0] < _wk0]
+            md = [m for m in s[5] if m[0] < _ym0]
+            if (len(wd) >= 53 and len(md) >= 6
+                    and all(len(w) >= 5 for w in wd[-9:])
+                    and all(len(m) >= 5 for m in md[-4:])):
+                n += 1
+        return n
+    if _wm_ready(state) < 500 and not state.get("wmBackfillTried"):
+        state["wmBackfillTried"] = True
+        _end = datetime.strptime(state["date"], "%Y-%m-%d").date()
+        _days = [_end - timedelta(days=i) for i in range(460, -1, -1)]
+        _days = [d for d in _days if d.weekday() < 5]
+        def _fetch3(dd):
+            try:
+                return fetch_day(dd.strftime("%Y%m%d"))
+            except Exception:
+                return None, None
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            list(ex.map(_fetch3, _days))
+        _wlow, _mvol = {}, {}
+        for d in _days:
+            try:
+                rows, _tx = fetch_day(d.strftime("%Y%m%d"))
+            except Exception:
+                rows = None
+            if not rows:
+                continue
+            _wk = d.isocalendar()[0] * 100 + d.isocalendar()[1]
+            _ym = f"{d.year}{d.month:02d}"
+            for code, (name, market, close, chg, high, low, vol, amt) in rows.items():
+                wl = _wlow.setdefault(code, {})
+                wl[_wk] = low if _wk not in wl else min(wl[_wk], low)
+                mv = _mvol.setdefault(code, {})
+                mv[_ym] = mv.get(_ym, 0) + vol
+        for code, s in state["stocks"].items():
+            if len(s) >= 9:
+                for w in s[8]:
+                    low = _wlow.get(code, {}).get(w[0])
+                    if low is not None:
+                        if len(w) < 5:
+                            w.append(low)
+                        else:
+                            w[4] = min(w[4], low)
+            for m in s[5]:
+                # 最早一個月可能只抓到部分天數，但只需最近4個完整月
+                v = _mvol.get(code, {}).get(m[0])
+                if v is not None and len(m) < 5:
+                    m.append(v)
+        print(f"robust wm backfill done ready={_wm_ready(state)}")
     # 基本面：營收每月、財報每季；快取在 state，過期才抓，抓不到用舊值標日期
     fund = state.get("fund") or {}
     try:
@@ -969,7 +1145,7 @@ def main(now=None):
         return {"date": scan.get("date"), "fetched": fetched}
     days = {d["date"]: d for d in scan.get("days", [])}
     prev_day = days.get(max([k for k in days if k < state["date"]], default=None))
-    if state["date"] not in days or fetched or qual_updated or "w" not in days[state["date"]] or days[state["date"]].get("w", {}).get("pending") or "k" not in days[state["date"]] or days[state["date"]].get("k", {}).get("pending"):
+    if state["date"] not in days or fetched or qual_updated or "w" not in days[state["date"]] or days[state["date"]].get("w", {}).get("pending") or "k" not in days[state["date"]] or days[state["date"]].get("k", {}).get("pending") or "wm" not in days[state["date"]] or days[state["date"]].get("wm", {}).get("pending"):
         day = scan_day(state, state["date"], fund["rev"], fund["fin"], prev_day, fund.get("qual"))
         day["revYm"] = fund.get("revYm")
         day["finQuarter"] = fund.get("finQuarter")
@@ -981,6 +1157,8 @@ def main(now=None):
                       "items": [], "pending": True}
         if "k" not in d:
             d["k"] = {"qualCount": 0, "items": [], "pending": True}
+        if "wm" not in d:
+            d["wm"] = {"qualCount": 0, "items": [], "pending": True}
         if "u" not in d and "b" in d and "q" in d:
             prev_u = None
             earlier = [x for x in sorted(days) if x < k]
@@ -997,6 +1175,7 @@ def main(now=None):
           f"B={len(today['b']['items'])} {[p['code'] for p in today['b']['items']]} "
           f"C={[p['code'] for p in today['c']['items']]} grace={today['c']['graceCount']} "
           f"Q qual={today['q']['qualCount']} top15={[p['code'] for p in today['q']['items']]} "
+          f"WM qual={today['wm']['qualCount']} top8={[p['code'] for p in today['wm']['items']]} "
           f"revYm={fund.get('revYm')} fin={fund.get('finQuarter')}")
     return {"date": state["date"], "fetched": fetched,
             "a": [p["code"] for p in today["a"]["items"]],
