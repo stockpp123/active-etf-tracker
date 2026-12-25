@@ -527,6 +527,13 @@ table.ftbl tbody tr:hover td{background:rgba(255,255,255,.025)}
 @media(max-width:680px){.rotgpanel table{font-size:12.5px}.rotgpanel th,.rotgpanel td{padding:8px 3px}.rotgpanel .tcode{display:block;margin-left:0}}
 .scannote{margin-top:10px;border:1px solid var(--border);background:var(--surface2);border-radius:12px;padding:10px 14px;font-size:13.5px;line-height:1.6;color:var(--dim)}
 .scannote b{color:var(--text)}
+.sigstrip{margin-top:10px;border:1px solid var(--accent);background:var(--surface2);border-radius:12px;padding:10px 14px}
+.sigstrip-head{font-size:14.5px;line-height:1.6}
+.sigstrip-head .dim{font-size:12.5px}
+.sigchips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.sigchip{display:inline-flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px 12px;font-size:14px;cursor:pointer;min-height:40px}
+.sigchip:hover{border-color:var(--accent)}
+.sigchip .sigchip-date{color:var(--accent);font-weight:800;white-space:nowrap}
 
 /* 大戶籌碼 */
 .tdccctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0 4px}
@@ -3003,13 +3010,13 @@ var SCAN=null;
 function sigBadge(dateStr,approx){
   if(!dateStr)return "";
   var lab=dateStr.length===7?dateStr.replace("-","/"):dateStr.slice(5).replace("-","/");
-  return '<span class="ind num" style="color:var(--accent)" title="訊號日 '+(approx?"≤":"")+dateStr+'（本輪連續入選第一天）">訊號 '+(approx?"≤":"")+lab+"</span>";
+  return '<span class="ind num" style="color:var(--accent)" title="最開始訊號時間 '+(approx?"≤":"")+dateStr+'（本輪連續入選第一天）">首次訊號 '+(approx?"≤":"")+lab+"</span>";
 }
-function sigFromDays(days,cur,code,itemsOf){
-  if(!days||!days.length)return "";
+function sigDateOf(days,cur,code,itemsOf){
+  if(!days||!days.length)return null;
   var i=-1;
   for(var j=0;j<days.length;j++){if((days[j].date||days[j].month)===cur){i=j;break}}
-  if(i<0)return "";
+  if(i<0)return null;
   var start=cur,approx=false;
   for(var k=i+1;k<days.length;k++){
     var items=itemsOf?itemsOf(days[k]):days[k].items;
@@ -3019,10 +3026,83 @@ function sigFromDays(days,cur,code,itemsOf){
     start=days[k].date||days[k].month;
     if(k===days.length-1)approx=true;
   }
-  return sigBadge(start,approx);
+  return {date:start,approx:approx};
+}
+function sigFromDays(days,cur,code,itemsOf){
+  var r=sigDateOf(days,cur,code,itemsOf);
+  return r?sigBadge(r.date,r.approx):"";
 }
 function sigFromItem(it,fallback){
   return it.signalDate?sigBadge(it.signalDate,!!it.signalApprox):(fallback||"");
+}
+/* 訊號日摘要區（2026-12-25 使用者指定放在策略按鈕區）：策略按鈕正下方
+   直接列目前策略入選股的訊號日（依訊號日新到舊），不用捲到下方表格；
+   表格個股旁徽章保留。切策略／切日期／改門檻時由各 update*Results 刷新。 */
+function sigStripData(){
+  var mode=state.scanMode;
+  function rows(items,sigOf){
+    return (items||[]).map(function(it){return {it:it,sig:sigOf(it)}});
+  }
+  try{
+    if(typeof ROBUST_META!=="undefined"&&ROBUST_META[mode]){
+      if(!ROBUSTSCAN||!ROBUSTSCAN.days||!ROBUSTSCAN.days.length)return null;
+      var meta=ROBUST_META[mode],rday=stratDay(ROBUSTSCAN,state.robustDate);
+      return {title:meta.title,date:rday.date,rows:rows((rday[meta.key]||{}).items,function(it){
+        return it.signalDate?{date:it.signalDate,approx:!!it.signalApprox}
+          :sigDateOf(ROBUSTSCAN.days,rday.date,it.code,function(d){return (d[meta.key]||{}).items});})};
+    }
+    if(mode==="daily"){
+      if(!SCAN||!SCAN.days||!SCAN.days.length)return null;
+      var dday=scanDay();
+      return {title:"日K主策略",date:dday.date,rows:rows(dday.items.filter(function(it){
+        return it.volumeLots>=state.scanMinVol&&it.close>=state.scanMinPrice}),
+        function(it){return sigDateOf(SCAN.days,dday.date,it.code)})};
+    }
+    if(mode==="monthly"){
+      if(!MSCAN||!MSCAN.months||!MSCAN.months.length)return null;
+      var m=mscanMonthData();
+      return {title:"月K爆量突破",date:m.month,rows:rows(m.items.filter(function(it){
+        return it.avgDailyVolumeLots>=state.mscanMinAvgVol&&it.close>=state.mscanMinPrice}),
+        function(it){return sigDateOf(MSCAN.months,m.month,it.code)})};
+    }
+    if(mode==="s333"){
+      var scan=s333Scan();
+      if(!scan||!scan.days||!scan.days.length)return null;
+      var sday=s333Day();
+      return {title:"策略333",date:sday.date,rows:rows(sday.items,function(it){
+        return sigDateOf(scan.days,sday.date,it.code)})};
+    }
+    var conf={s318:[S318SCAN,state.s318Date,"策略318"],s715:[S715SCAN,state.s715Date,"策略715"],
+      s118:[S118SCAN,state.s118Date,"策略118"],macd:[MACDSCAN,state.macdDate,"MACD突破"]}[mode];
+    if(!conf||!conf[0]||!conf[0].days||!conf[0].days.length)return null;
+    var day=stratDay(conf[0],conf[1]),items=day.items;
+    if(mode==="s118")items=items.filter(function(it){return state.s118Vol==="all"||it.volumeLots>=500});
+    return {title:conf[2],date:day.date,rows:rows(items,function(it){
+      return mode==="macd"?{date:day.date,approx:false}:sigDateOf(conf[0].days,day.date,it.code)})};
+  }catch(e){return null}
+}
+function sigStripHtml(){
+  var d=sigStripData();
+  if(!d)return "";
+  var dateLab=d.date.length===7?d.date.replace("-","/"):d.date.slice(5).replace("-","/");
+  var head='<div class="sigstrip-head"><b>最開始訊號時間</b>　'+esc(d.title)+'・'+dateLab+' 入選 <b class="num">'+d.rows.length+' 檔</b>'
+    +' <span class="dim">每檔本輪連續入選的第一天（依首次訊號新到舊），不是今天、也不是最後一次；隔天才進場。標 ≤ 代表最開始訊號早於可查清單起點、實際更早，追高前先看訊號是不是已經舊了。點個股看詳情。</span></div>';
+  if(!d.rows.length)return '<div class="sigstrip">'+head+'<div class="dim" style="margin-top:6px;font-size:13.5px">目前入選 0 檔，沒有最開始訊號時間。</div></div>';
+  var sorted=d.rows.slice().sort(function(a,b){
+    var da=a.sig?a.sig.date:"",db=b.sig?b.sig.date:"";
+    return da<db?1:da>db?-1:0});
+  var shown=sorted.slice(0,30);
+  var chips=shown.map(function(r){
+    var lab=r.sig?(r.sig.date.length===7?r.sig.date.replace("-","/"):r.sig.date.slice(5).replace("-","/")):"—";
+    return '<span class="sigchip" data-stock="'+r.it.code+'" role="button" tabindex="0" aria-label="'+esc(r.it.name)+' 個股頁"><b>'+esc(r.it.name)+'</b> <span class="dim num">'+r.it.code+'</span>'
+      +'<span class="sigchip-date num">首次訊號 '+(r.sig&&r.sig.approx?"≤":"")+lab+'</span></span>'}).join("");
+  return '<div class="sigstrip">'+head+'<div class="sigchips">'+chips+'</div>'
+    +(sorted.length>shown.length?'<div class="dim" style="margin-top:8px;font-size:12.5px">先列首次訊號最新的 '+shown.length+' 檔，其餘 '+(sorted.length-shown.length)+' 檔的最開始訊號時間在下方表格個股旁。</div>':"")
+    +'</div>';
+}
+function refreshSigStrip(){
+  var el=document.getElementById("sigStrip");
+  if(el){el.innerHTML=sigStripHtml();bindSegs()}
 }
 function scanDay(){
   var day=null;
@@ -3075,6 +3155,7 @@ function updateScanResults(){
     b.classList.toggle("on",on);b.setAttribute("aria-selected",String(on));});
   document.getElementById("scanResults").innerHTML=scanResultsHtml(day);
   bindSegs();
+  refreshSigStrip();
 }
 /* 月K爆量突破（與 in-Muse 版同步）：型態三條件同月成立——本月累計成交量 > 前6個月
    平均月量 1.5 倍、月K收紅（最新收盤 > 月初開盤）、收盤突破前6個月盤中最高價，
@@ -3128,6 +3209,7 @@ function updateMscanResults(){
     b.classList.toggle("on",on);b.setAttribute("aria-selected",String(on));});
   document.getElementById("mscanResults").innerHTML=mscanResultsHtml(m);
   bindSegs();
+  refreshSigStrip();
 }
 function mscanSectionHtml(){
   var m=mscanMonthData();
@@ -3229,6 +3311,7 @@ function updateS333Results(){
     b.classList.toggle("on",on);b.setAttribute("aria-selected",String(on));});
   document.getElementById("s333Results").innerHTML=s333ResultsHtml(day);
   bindSegs();
+  refreshSigStrip();
 }
 function s333SectionHtml(){
   var b=state.s333Breakout,day=s333Day();
@@ -3335,6 +3418,7 @@ function updateS318Results(){
   stratDateTabs("data-s318date",day);
   document.getElementById("s318Results").innerHTML=s318ResultsHtml(day);
   bindSegs();
+  refreshSigStrip();
 }
 function s318SectionHtml(){
   var day=stratDay(S318SCAN,state.s318Date);
@@ -3405,6 +3489,7 @@ function updateS715Results(){
   stratDateTabs("data-s715date",day);
   document.getElementById("s715Results").innerHTML=s715ResultsHtml(day);
   bindSegs();
+  refreshSigStrip();
   Array.prototype.forEach.call(document.querySelectorAll("[data-s715all]"),function(b){
     b.onclick=function(){state.s715ShowAll=true;updateS715Results()};});
 }
@@ -3477,6 +3562,7 @@ function updateS118Results(){
   stratDateTabs("data-s118date",day);
   document.getElementById("s118Results").innerHTML=s118ResultsHtml(day);
   bindSegs();
+  refreshSigStrip();
 }
 function s118SectionHtml(){
   var day=stratDay(S118SCAN,state.s118Date);
@@ -3534,6 +3620,7 @@ function updateMacdResults(){
   stratDateTabs("data-macddate",day);
   document.getElementById("macdResults").innerHTML=macdResultsHtml(day);
   bindSegs();
+  refreshSigStrip();
 }
 function macdSectionHtml(){
   if(!MACDSCAN||!MACDSCAN.days||!MACDSCAN.days.length)
@@ -3667,6 +3754,7 @@ function updateRobustResults(mode){
   stratDateTabs("data-robustdate",day);
   document.getElementById("robustResults").innerHTML=robustResultsHtml(mode,day);
   bindSegs();
+  refreshSigStrip();
 }
 function robustSectionHtml(mode){
   var meta=ROBUST_META[mode];
@@ -3691,8 +3779,8 @@ function bindRobust(mode){
   updateRobustResults(mode);
 }
 function scanView(){
-  var scanNote='<div class="scannote">個股旁「訊號 MM/DD」＝本輪連續入選的第一天（訊號日），隔天才進場；標 ≤ 代表入選早於可查清單起點、實際訊號日更早，追高前先看訊號是不是已經舊了。六策略掃描資料日期 <b class="num">2026-12-23</b>；MACD突破、穩健出量三版、品質趨勢2.6、綜合聯集、旺季品質、週K突破與月強週量3.0每日盤後自動更新，資料日期見該頁籤。</div>';
-  var modeSeg=scanNote+'<div class="scanmodewrap">'+seg("scanMode",[["robustB","穩健出量高勝率"],["robustA","穩健出量2.2"],["robustC","穩健出量2.5"],["robustQ","品質趨勢2.6"],["robustU","綜合聯集"],["robustW","旺季品質"],["robustK","週K突破"],["robustT","月強週量3.0"],["daily","日K主策略"],["monthly","月K爆量突破"],["s333","策略333"],["s318","策略318"],["s715","策略715"],["s118","策略118"],["macd","MACD突破"]],state.scanMode)+"</div>";
+  var scanNote='<div class="scannote">策略按鈕下方的「最開始訊號時間」區（與下方表格個股旁「首次訊號 MM/DD」）＝本輪連續入選的第一天，隔天才進場；標 ≤ 代表入選早於可查清單起點、實際訊號日更早，追高前先看訊號是不是已經舊了。六策略掃描資料日期 <b class="num">2026-12-23</b>；MACD突破、穩健出量三版、品質趨勢2.6、綜合聯集、旺季品質、週K突破與月強週量3.0每日盤後自動更新，資料日期見該頁籤。</div>';
+  var modeSeg=scanNote+'<div class="scanmodewrap">'+seg("scanMode",[["robustB","穩健出量高勝率"],["robustA","穩健出量2.2"],["robustC","穩健出量2.5"],["robustQ","品質趨勢2.6"],["robustU","綜合聯集"],["robustW","旺季品質"],["robustK","週K突破"],["robustT","月強週量3.0"],["daily","日K主策略"],["monthly","月K爆量突破"],["s333","策略333"],["s318","策略318"],["s715","策略715"],["s118","策略118"],["macd","MACD突破"]],state.scanMode)+'</div><div id="sigStrip">'+sigStripHtml()+"</div>";
   if(state.scanMode==="monthly"){
     app.innerHTML=modeSeg+mscanSectionHtml();
     bindSegs();bindMscan();
