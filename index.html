@@ -4318,7 +4318,11 @@ function tdccView(){
      +fmt(top.kPeople-top.kPeopleDelta)+'→'+fmt(top.kPeople)+'，股東人數'+(top.peopleDelta<0?"少 ":"多 ")
      +fmt(Math.abs(top.peopleDelta)/Math.max(top.people-top.peopleDelta,1)*100,1)+'%<br>'
      +(robotIn.length?'・機器人族群前25名占 '+robotIn.length+' 檔：'+robotIn.map(function(r){return esc(r.name)+' '+sgn(r.bigDelta)}).join('、')+'<br>':"")
-     +'・全市場400張增 ≥1個百分點 <b class="up">'+fmt(d.gainCount1pp)+' 檔</b>、減 ≥1個百分點 <b class="down">'+fmt(d.lossCount1pp)+' 檔</b></div>';
+     +'・全市場400張增 ≥1個百分點 <b class="up">'+fmt(d.gainCount1pp)+' 檔</b>、減 ≥1個百分點 <b class="down">'+fmt(d.lossCount1pp)+' 檔</b>'
+     +(d.gain||[]).slice(0,25).map(function(r,i){return {r:r,i:i}}).filter(function(x){return x.r.capChg>=1&&x.r.totalDeltaLots!=null&&x.r.capPadPp!=null}).slice(0,3).map(function(x){
+        return '<br>・<b>'+esc(x.r.name)+'</b> '+sgn(x.r.bigDelta)+' 排第'+(x.i+1)+'：本週總股數增 '+fmt(x.r.capChg,2)+'%（'+fmt(x.r.totalDeltaLots)+' 張），就算新股全歸大戶，最多也只墊高 '+fmt(x.r.capPadPp,2)+' 個百分點，其餘是真集中';
+      }).join('')
+     +'</div>';
   }
   h+='<div class="sub" style="font-size:12.5px;margin-top:14px">紅＝增、綠＝減。資料來源：TDCC 集保戶股權分散表（每週最後一個營業日後公布，19:45完整版自動抓取並與上週比較；官方只給最新一週，本站自行存檔逐週累積）。'
    +'大戶占比上升代表籌碼往大戶集中，不等於必漲，也可能是股本變動、ETF申贖或法人調倉，僅供參考，不構成投資建議。</div>';

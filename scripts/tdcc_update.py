@@ -131,6 +131,9 @@ def build(state):
             "people": c[5], "peopleDelta": c[5] - p[5],
             "kPeople": c[6], "kPeopleDelta": c[6] - p[6],
             "bigSharesDeltaLots": round((c[0] * c[4] - p[0] * p[4]) / 100 / 1000),
+            # 股本變動說明用：總股數週增減張數；新股全歸大戶時最多墊高大戶占比的百分點
+            "totalDeltaLots": round((c[4] - p[4]) / 1000),
+            "capPadPp": round(((p[0] / 100 * p[4] + (c[4] - p[4])) / c[4] * 100 - p[0]), 2) if c[4] else None,
         })
     gain = sorted(rows, key=lambda r: -r["bigDelta"])[:50]
     loss = sorted(rows, key=lambda r: r["bigDelta"])[:50]
