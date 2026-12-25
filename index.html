@@ -2997,6 +2997,33 @@ function indDistHtml(items){
    SCAN 存近 10 個交易日的原始入選清單（未套門檻）；量 500 張／價 50 元門檻在畫面套用、可調。
    每日盤後更新公開版時，同步更新 SCAN（新的一日加在 days 最前面、只留近 10 日）。 */
 var SCAN=null;
+/* 訊號日：本輪連續入選的第一天，標在個股名稱旁。後端有 signalDate
+   （robust 系列逐日追蹤，可早於近10日清單）優先用；否則由近10日清單
+   往回推連續入選起點，推到清單最舊一日仍入選時標 ≤（實際訊號日更早）。 */
+function sigBadge(dateStr,approx){
+  if(!dateStr)return "";
+  var lab=dateStr.length===7?dateStr.replace("-","/"):dateStr.slice(5).replace("-","/");
+  return '<span class="ind num" style="color:var(--accent)" title="訊號日 '+(approx?"≤":"")+dateStr+'（本輪連續入選第一天）">訊號 '+(approx?"≤":"")+lab+"</span>";
+}
+function sigFromDays(days,cur,code,itemsOf){
+  if(!days||!days.length)return "";
+  var i=-1;
+  for(var j=0;j<days.length;j++){if((days[j].date||days[j].month)===cur){i=j;break}}
+  if(i<0)return "";
+  var start=cur,approx=false;
+  for(var k=i+1;k<days.length;k++){
+    var items=itemsOf?itemsOf(days[k]):days[k].items;
+    var hit=false;
+    (items||[]).forEach(function(x){if(x.code===code)hit=true});
+    if(!hit)break;
+    start=days[k].date||days[k].month;
+    if(k===days.length-1)approx=true;
+  }
+  return sigBadge(start,approx);
+}
+function sigFromItem(it,fallback){
+  return it.signalDate?sigBadge(it.signalDate,!!it.signalApprox):(fallback||"");
+}
 function scanDay(){
   var day=null;
   SCAN.days.forEach(function(d){if(d.date===(state.scanDate||SCAN.date))day=d});
@@ -3026,6 +3053,7 @@ function scanResultsHtml(day){
      +items.map(function(it,i){
         return '<tr class="clickable" data-stock="'+it.code+'" tabindex="0"><td class="num dim"><b>'+(i+1)+'</b></td>'
         +'<td><b>'+esc(it.name)+'</b> <span class="dim num">'+it.code+'</span><span class="mkt">'+(it.market==="tpex"?"上櫃":"上市")+"</span>"+indBadge(it)
+        +sigFromDays(SCAN.days,day.date,it.code)
         +'<span class="scan-sub num">量 '+fmt(it.volumeLots)+' 張・突破前60日高 +'+fmt(it.breakoutPct,2)+"%</span></td>"
         +'<td class="num"><b>'+price(it.close)+'</b></td>'
         +'<td class="num '+cls(it.changePct)+'"><b>'+signed(it.changePct,2)+'%</b></td>'
@@ -3065,8 +3093,7 @@ function mscanResultsHtml(m){
   var excluded=matched-items.length;
   var key=state.mscanSort;
   items=items.slice().sort(function(a,b){return (b[key]||0)-(a[key]||0)});
-  var h=((meta.key==="q"||meta.key==="u")&&day.taiexBelowMa60?'<div class="scannote" style="margin-bottom:10px"><b>大盤減半提示：</b>加權 '+fmt(day.taiexClose)+' 低於 MA60 '+fmt(day.taiexMa60)+'，回測規則部位減半。</div>':"")
-   +'<div class="scanhead"><div style="font-size:15px"><b>'+m.month.replace("-","/")+' 入選 '+items.length+' 檔</b> <span class="dim" style="font-size:13.5px">累計至 '+m.asOfDate.slice(5).replace("-","/")+'（'+m.tradingDays+' 個交易日）・掃描 '+fmt(m.universeCount)+' 檔上市上櫃普通股'
+  var h='<div class="scanhead"><div style="font-size:15px"><b>'+m.month.replace("-","/")+' 入選 '+items.length+' 檔</b> <span class="dim" style="font-size:13.5px">累計至 '+m.asOfDate.slice(5).replace("-","/")+'（'+m.tradingDays+' 個交易日）・掃描 '+fmt(m.universeCount)+' 檔上市上櫃普通股'
    +(excluded>0?'・符合型態 '+matched+' 檔，日均量／價門檻剔除 '+excluded+' 檔':"")+"</span></div>"
    +seg("mscanSort",[["volRatio","量比"],["monthChangePct","月漲幅"],["breakoutPct","突破幅度"]],state.mscanSort)
    +"</div>";
@@ -3081,6 +3108,7 @@ function mscanResultsHtml(m){
      +items.map(function(it,i){
         return '<tr class="clickable" data-stock="'+it.code+'" tabindex="0"><td class="num dim"><b>'+(i+1)+'</b></td>'
         +'<td><b>'+esc(it.name)+'</b> <span class="dim num">'+it.code+'</span><span class="mkt">'+(it.market==="tpex"?"上櫃":"上市")+"</span>"+indBadge(it)
+        +sigFromDays(MSCAN.months,m.month,it.code)
         +'<span class="scan-sub num">量比 '+fmt(it.volRatio,2)+' 倍・累計 '+fmt(it.monthVolumeLots)+' 張（前6月平均月量 '+fmt(it.priorAvgVolumeLots)+' 張）・日均 '+fmt(it.avgDailyVolumeLots)+' 張・突破前6月高 +'+fmt(it.breakoutPct,2)+'%</span></td>'
         +'<td class="num"><b>'+price(it.close)+'</b></td>'
         +'<td class="num '+cls(it.monthChangePct)+'"><b>'+signed(it.monthChangePct,2)+'%</b></td>'
@@ -3160,8 +3188,7 @@ function s333ResultsHtml(day){
   var items=day.items.slice();
   var key=state.s333Sort;
   items.sort(function(a,c){return (c[key]||0)-(a[key]||0)});
-  var h=((meta.key==="q"||meta.key==="u")&&day.taiexBelowMa60?'<div class="scannote" style="margin-bottom:10px"><b>大盤減半提示：</b>加權 '+fmt(day.taiexClose)+' 低於 MA60 '+fmt(day.taiexMa60)+'，回測規則部位減半。</div>':"")
-   +'<div class="scanhead"><div style="font-size:15px"><b>入選 '+items.length+' 檔</b> <span class="dim" style="font-size:13.5px">掃描 '+fmt(day.universeCount)+' 檔上市上櫃普通股・符合價量／股本條件 '+fmt(day.candidateCount)+' 檔</span></div>'
+  var h='<div class="scanhead"><div style="font-size:15px"><b>入選 '+items.length+' 檔</b> <span class="dim" style="font-size:13.5px">掃描 '+fmt(day.universeCount)+' 檔上市上櫃普通股・符合價量／股本條件 '+fmt(day.candidateCount)+' 檔</span></div>'
    +seg("s333Sort",[["breakoutPct","突破幅度"],["changePct","漲跌"],["volumeLots","成交量"]],state.s333Sort)
    +"</div>";
   if(day.pending&&day.pending.length){
@@ -3178,7 +3205,7 @@ function s333ResultsHtml(day){
      +items.map(function(it,i){
         var ind=it.industry||industryOf(it.code);
         return '<tr class="clickable" data-stock="'+it.code+'" tabindex="0"><td class="num dim"><b>'+(i+1)+'</b></td>'
-        +'<td><b>'+esc(it.name)+'</b> <span class="dim num">'+it.code+'</span><span class="mkt">'+(it.market==="tpex"?"上櫃":"上市")+"</span>"+(ind?'<span class="ind">'+esc(ind)+"</span>":"")
+        +'<td><b>'+esc(it.name)+'</b> <span class="dim num">'+it.code+'</span><span class="mkt">'+(it.market==="tpex"?"上櫃":"上市")+"</span>"+(ind?'<span class="ind">'+esc(ind)+"</span>":"")+sigFromDays(s333Scan().days,day.date,it.code)
         +'<span class="scan-sub num">量 '+fmt(it.volumeLots)+' 張・股本 '+fmt(it.capitalYi,1)+' 億・突破'+b+'日高 +'+fmt(it.breakoutPct,2)+'%・90日振幅 '+fmt(it.rangePct,1)+"%</span>"
         +'<span class="s333-basis num">'+esc(s333Basis(it))+"</span></td>"
         +'<td class="num"><b>'+price(it.close)+'</b></td>'
@@ -3263,10 +3290,10 @@ function pendingHtml(day){
    +(day.pending.length>shown.length?" 等 "+day.pending.length+" 檔":"")
    +'），更新分批補抓中，確認後再判定是否入選。</div></div>';
 }
-function stratNameCell(it,sub,basis){
+function stratNameCell(it,sub,basis,badge){
   var ind=it.industry||industryOf(it.code);
   return '<td><b>'+esc(it.name)+'</b> <span class="dim num">'+it.code+'</span><span class="mkt">'+(it.market==="tpex"?"上櫃":"上市")+"</span>"
-   +(ind?'<span class="ind">'+esc(ind)+"</span>":"")
+   +(ind?'<span class="ind">'+esc(ind)+"</span>":"")+(badge||"")
    +'<span class="scan-sub num">'+sub+"</span>"
    +(basis?'<span class="s333-basis num">'+basis+"</span>":"")+"</td>";
 }
@@ -3279,8 +3306,7 @@ function s318ResultsHtml(day){
   var items=day.items.slice();
   var key=state.s318Sort;
   items.sort(function(a,b){return key==="distLowPct"?a.distLowPct-b.distLowPct:(b[key]||0)-(a[key]||0)});
-  var h=((meta.key==="q"||meta.key==="u")&&day.taiexBelowMa60?'<div class="scannote" style="margin-bottom:10px"><b>大盤減半提示：</b>加權 '+fmt(day.taiexClose)+' 低於 MA60 '+fmt(day.taiexMa60)+'，回測規則部位減半。</div>':"")
-   +'<div class="scanhead"><div style="font-size:15px"><b>入選 '+items.length+' 檔</b> <span class="dim" style="font-size:13.5px">掃描 '+fmt(day.universeCount)+' 檔上市上櫃普通股</span></div>'
+  var h='<div class="scanhead"><div style="font-size:15px"><b>入選 '+items.length+' 檔</b> <span class="dim" style="font-size:13.5px">掃描 '+fmt(day.universeCount)+' 檔上市上櫃普通股</span></div>'
    +seg("s318Sort",[["breakoutPct","突破幅度"],["distLowPct","距低點"],["changePct","漲跌"],["volumeLots","成交量"]],state.s318Sort)
    +"</div>";
   if(items.length===0){
@@ -3292,7 +3318,7 @@ function s318ResultsHtml(day){
     h+='<div class="tblwrap scantbl s333tbl"><table><thead><tr><th>名次</th><th>股票</th><th>收盤</th><th>漲跌</th><th class="hide-m">成交量</th><th class="hide-m">突破幅度</th><th class="hide-m">距低點漲幅</th></tr></thead><tbody>'
      +items.map(function(it,i){
         return '<tr class="clickable" data-stock="'+it.code+'" tabindex="0"><td class="num dim"><b>'+(i+1)+'</b></td>'
-        +stratNameCell(it,"量 "+fmt(it.volumeLots)+" 張・突破100日高 +"+fmt(it.breakoutPct,2)+"%・距100日低點 +"+fmt(it.distLowPct,1)+"%","")
+        +stratNameCell(it,"量 "+fmt(it.volumeLots)+" 張・突破100日高 +"+fmt(it.breakoutPct,2)+"%・距100日低點 +"+fmt(it.distLowPct,1)+"%","",sigFromDays(S318SCAN.days,day.date,it.code))
         +'<td class="num"><b>'+price(it.close)+'</b></td>'
         +'<td class="num '+cls(it.changePct)+'"><b>'+signed(it.changePct,2)+'%</b></td>'
         +'<td class="num hide-m">'+fmt(it.volumeLots)+' 張</td>'
@@ -3346,8 +3372,7 @@ function s715ResultsHtml(day){
   function val(it){return key==="revYoy"?(it.revYoys[0]?it.revYoys[0][1]:-Infinity):(it[key]||0)}
   items.sort(function(a,b){return val(b)-val(a)});
   var visible=state.s715ShowAll?items:items.slice(0,100);
-  var h=((meta.key==="q"||meta.key==="u")&&day.taiexBelowMa60?'<div class="scannote" style="margin-bottom:10px"><b>大盤減半提示：</b>加權 '+fmt(day.taiexClose)+' 低於 MA60 '+fmt(day.taiexMa60)+'，回測規則部位減半。</div>':"")
-   +'<div class="scanhead"><div style="font-size:15px"><b>入選 '+items.length+' 檔</b> <span class="dim" style="font-size:13.5px">掃描 '+fmt(day.universeCount)+' 檔上市上櫃普通股・符合價量條件 '+fmt(day.candidateCount)+' 檔</span></div>'
+  var h='<div class="scanhead"><div style="font-size:15px"><b>入選 '+items.length+' 檔</b> <span class="dim" style="font-size:13.5px">掃描 '+fmt(day.universeCount)+' 檔上市上櫃普通股・符合價量條件 '+fmt(day.candidateCount)+' 檔</span></div>'
    +seg("s715Sort",[["revYoy","營收YoY"],["changePct","漲跌"],["volumeLots","成交量"],["close","股價"]],state.s715Sort)
    +"</div>";
   h+=pendingHtml(day);
@@ -3361,7 +3386,7 @@ function s715ResultsHtml(day){
     h+='<div class="tblwrap scantbl s333tbl"><table><thead><tr><th>名次</th><th>股票</th><th>收盤</th><th>漲跌</th><th class="hide-m">成交量</th><th class="hide-m">最新月營收YoY</th></tr></thead><tbody>'
      +visible.map(function(it,i){
         return '<tr class="clickable" data-stock="'+it.code+'" tabindex="0"><td class="num dim"><b>'+(i+1)+'</b></td>'
-        +stratNameCell(it,"量 "+fmt(it.volumeLots)+" 張",esc(s715Basis(it)))
+        +stratNameCell(it,"量 "+fmt(it.volumeLots)+" 張",esc(s715Basis(it)),sigFromDays(S715SCAN.days,day.date,it.code))
         +'<td class="num"><b>'+price(it.close)+'</b></td>'
         +'<td class="num '+cls(it.changePct)+'"><b>'+signed(it.changePct,2)+'%</b></td>'
         +'<td class="num hide-m">'+fmt(it.volumeLots)+' 張</td>'
@@ -3417,8 +3442,7 @@ function s118ResultsHtml(day){
   var items=all.filter(function(it){return state.s118Vol==="all"||it.volumeLots>=500});
   var key=state.s118Sort;
   items=items.slice().sort(function(a,b){return (b[key]||0)-(a[key]||0)});
-  var h=((meta.key==="q"||meta.key==="u")&&day.taiexBelowMa60?'<div class="scannote" style="margin-bottom:10px"><b>大盤減半提示：</b>加權 '+fmt(day.taiexClose)+' 低於 MA60 '+fmt(day.taiexMa60)+'，回測規則部位減半。</div>':"")
-   +'<div class="scanhead"><div style="font-size:15px"><b>入選 '+items.length+' 檔</b>'
+  var h='<div class="scanhead"><div style="font-size:15px"><b>入選 '+items.length+' 檔</b>'
    +(state.s118Vol==="vol500"&&all.length!==items.length?' <span class="dim" style="font-size:13.5px">（不限量共 '+all.length+' 檔）</span>':"")
    +' <span class="dim" style="font-size:13.5px">掃描 '+fmt(day.universeCount)+' 檔上市上櫃普通股・符合股本條件 '+fmt(day.candidateCount)+' 檔</span></div>'
    +seg("s118Sort",[["exceedPct","營收超前"],["changePct","漲跌"],["volumeLots","成交量"],["close","股價"]],state.s118Sort)
@@ -3436,7 +3460,7 @@ function s118ResultsHtml(day){
     h+='<div class="tblwrap scantbl s333tbl"><table><thead><tr><th>名次</th><th>股票</th><th>收盤</th><th>漲跌</th><th class="hide-m">成交量</th><th class="hide-m">股本</th><th class="hide-m">營收超前幅度</th></tr></thead><tbody>'
      +items.map(function(it,i){
         return '<tr class="clickable" data-stock="'+it.code+'" tabindex="0"><td class="num dim"><b>'+(i+1)+'</b></td>'
-        +stratNameCell(it,"量 "+fmt(it.volumeLots)+" 張",esc(s118Basis(it)))
+        +stratNameCell(it,"量 "+fmt(it.volumeLots)+" 張",esc(s118Basis(it)),sigFromDays(S118SCAN.days,day.date,it.code))
         +'<td class="num"><b>'+price(it.close)+'</b></td>'
         +'<td class="num '+cls(it.changePct)+'"><b>'+signed(it.changePct,2)+'%</b></td>'
         +'<td class="num hide-m">'+fmt(it.volumeLots)+' 張</td>'
@@ -3481,8 +3505,7 @@ function macdResultsHtml(day){
   var items=day.items.slice();
   var key=state.macdSort;
   items.sort(function(a,b){return (b[key]||0)-(a[key]||0)});
-  var h=((meta.key==="q"||meta.key==="u")&&day.taiexBelowMa60?'<div class="scannote" style="margin-bottom:10px"><b>大盤減半提示：</b>加權 '+fmt(day.taiexClose)+' 低於 MA60 '+fmt(day.taiexMa60)+'，回測規則部位減半。</div>':"")
-   +'<div class="scanhead"><div style="font-size:15px"><b>入選 '+items.length+' 檔</b> <span class="dim" style="font-size:13.5px">掃描 '+fmt(day.universeCount)+' 檔上市上櫃普通股</span></div>'
+  var h='<div class="scanhead"><div style="font-size:15px"><b>入選 '+items.length+' 檔</b> <span class="dim" style="font-size:13.5px">掃描 '+fmt(day.universeCount)+' 檔上市上櫃普通股</span></div>'
    +seg("macdSort",[["volRatio","量比"],["changePct","漲跌"],["breakoutPct","突破幅度"],["volumeLots","成交量"]],state.macdSort)
    +"</div>";
   if(items.length===0){
@@ -3494,7 +3517,7 @@ function macdResultsHtml(day){
     h+='<div class="tblwrap scantbl s333tbl"><table><thead><tr><th>名次</th><th>股票</th><th>收盤</th><th>漲跌</th><th class="hide-m">成交量</th><th class="hide-m">量比</th><th class="hide-m">突破幅度</th></tr></thead><tbody>'
      +items.map(function(it,i){
         return '<tr class="clickable" data-stock="'+it.code+'" tabindex="0"><td class="num dim"><b>'+(i+1)+'</b></td>'
-        +stratNameCell(it,"量 "+fmt(it.volumeLots)+" 張・量比 "+fmt(it.volRatio,2)+" 倍・突破20日高 +"+fmt(it.breakoutPct,2)+"%・MACD柱 "+fmt(it.macdHist,2),"")
+        +stratNameCell(it,"量 "+fmt(it.volumeLots)+" 張・量比 "+fmt(it.volRatio,2)+" 倍・突破20日高 +"+fmt(it.breakoutPct,2)+"%・MACD柱 "+fmt(it.macdHist,2),"",sigBadge(day.date,false))
         +'<td class="num"><b>'+price(it.close)+'</b></td>'
         +'<td class="num '+cls(it.changePct)+'"><b>'+signed(it.changePct,2)+'%</b></td>'
         +'<td class="num hide-m">'+fmt(it.volumeLots)+' 張</td>'
@@ -3609,6 +3632,7 @@ function robustResultsHtml(mode,day){
     h+=indDistHtml(items);
     h+='<div class="tblwrap scantbl s333tbl"><table><thead><tr><th>名次</th><th>股票</th><th>收盤</th><th>漲跌</th><th class="hide-m">分數</th><th class="hide-m">營收YoY</th><th class="hide-m">'+(meta.key==="q"?"品質":meta.key==="u"?"來源":"ROE")+'</th><th class="hide-m">毛利率</th><th class="hide-m">月K</th></tr></thead><tbody>'
      +items.map(function(it,i){
+        var sig=sigFromItem(it,sigFromDays(ROBUSTSCAN.days,day.date,it.code,function(d){return (d[meta.key]||{}).items}));
         var ext=(meta.key==="u"&&it.source?'<span class="ind" style="color:var(--accent)">'+it.source+'</span>':"")+(it.grace?'<span class="ind" style="color:var(--accent)">寬限延抱・自入選 '+signed(it.gainPct,1)+'%</span>'
           :(it.extend?'<span class="ind" style="color:var(--accent)">延抱・連續'+fmt(it.streak)+'日</span>':""));
         var detail=meta.key==="u"
@@ -3624,7 +3648,7 @@ function robustResultsHtml(mode,day){
           :"分數 "+fmt(it.score,1)+"・贏大盤 "+signed(it.rsPp,1)+"pp・出量 "+fmt(it.volRatio5,2)+" 倍・營收YoY "+signed(it.revYoy,1)+"%・ROE "+fmt(it.roe,1)+"%・毛利率 "+fmt(it.gm,1)+"%・月K "+fmt(it.monthK,1)
           +(meta.key==="c"&&it.entryClose?"・入選價 "+price(it.entryClose)+"（自入選 "+signed(it.gainPct,1)+"%）":"");
         return '<tr class="clickable" data-stock="'+it.code+'" tabindex="0"><td class="num dim"><b>'+(i+1)+'</b></td>'
-        +stratNameCell(it,detail,ext)
+        +stratNameCell(it,detail,ext,sig)
         +'<td class="num"><b>'+price(it.close)+'</b></td>'
         +'<td class="num '+cls(it.changePct)+'"><b>'+signed(it.changePct,2)+'%</b></td>'
         +'<td class="num hide-m" style="color:var(--accent)"><b>'+fmt(it.score,1)+'</b></td>'
@@ -3667,7 +3691,7 @@ function bindRobust(mode){
   updateRobustResults(mode);
 }
 function scanView(){
-  var scanNote='<div class="scannote">六策略掃描資料日期 <b class="num">2026-12-23</b>；MACD突破、穩健出量三版、品質趨勢2.6、綜合聯集、旺季品質、週K突破與月強週量3.0每日盤後自動更新，資料日期見該頁籤。</div>';
+  var scanNote='<div class="scannote">個股旁「訊號 MM/DD」＝本輪連續入選的第一天（訊號日），隔天才進場；標 ≤ 代表入選早於可查清單起點、實際訊號日更早，追高前先看訊號是不是已經舊了。六策略掃描資料日期 <b class="num">2026-12-23</b>；MACD突破、穩健出量三版、品質趨勢2.6、綜合聯集、旺季品質、週K突破與月強週量3.0每日盤後自動更新，資料日期見該頁籤。</div>';
   var modeSeg=scanNote+'<div class="scanmodewrap">'+seg("scanMode",[["robustB","穩健出量高勝率"],["robustA","穩健出量2.2"],["robustC","穩健出量2.5"],["robustQ","品質趨勢2.6"],["robustU","綜合聯集"],["robustW","旺季品質"],["robustK","週K突破"],["robustT","月強週量3.0"],["daily","日K主策略"],["monthly","月K爆量突破"],["s333","策略333"],["s318","策略318"],["s715","策略715"],["s118","策略118"],["macd","MACD突破"]],state.scanMode)+"</div>";
   if(state.scanMode==="monthly"){
     app.innerHTML=modeSeg+mscanSectionHtml();
@@ -4176,8 +4200,7 @@ function warrantResultsHtml(){
     if(!q)return true;
     return (a[0]+" "+a[1]+" "+a[3]+" "+a[4]+" "+a[9]).toLowerCase().indexOf(q)>=0;
   });
-  var h=((meta.key==="q"||meta.key==="u")&&day.taiexBelowMa60?'<div class="scannote" style="margin-bottom:10px"><b>大盤減半提示：</b>加權 '+fmt(day.taiexClose)+' 低於 MA60 '+fmt(day.taiexMa60)+'，回測規則部位減半。</div>':"")
-   +'<div class="scanhead"><div style="font-size:15px"><b>'+day.date.slice(5).replace("-","/")
+  var h='<div class="scanhead"><div style="font-size:15px"><b>'+day.date.slice(5).replace("-","/")
    +' 通報 '+list.length+' 則</b> <span class="dim" style="font-size:13.5px">（當日共 '+day.alerts.length
    +' 則，依異常分數排序）</span></div></div>';
   if(!list.length){

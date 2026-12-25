@@ -584,7 +584,20 @@ def pct_ranks(vals):
     return ranks
 
 
-def union_items(b_items, q_items, prev_u=None):
+def mark_signal(x, p, prev_date, iso):
+    """訊號日追蹤：連續入選沿用首日 signalDate；舊資料無 signalDate 時
+    以前一日為界標 signalApprox（實際訊號日可能更早，頁面顯示 ≤）。"""
+    x["extend"] = bool(p)
+    x["streak"] = (p.get("streak", 1) + 1) if p else 1
+    if p:
+        x["signalDate"] = p.get("signalDate") or prev_date
+        x["signalApprox"] = bool(p.get("signalApprox") or not p.get("signalDate"))
+    else:
+        x["signalDate"] = iso
+        x["signalApprox"] = False
+
+
+def union_items(b_items, q_items, prev_u=None, prev_date=None, iso=None):
     """綜合聯集：穩健出量高勝率(b)＋品質趨勢2.6(q)聯集等權，標來源。"""
     merged = {}
     for src, items in (("穩健出量高勝率", b_items), ("品質趨勢2.6", q_items)):
@@ -599,12 +612,21 @@ def union_items(b_items, q_items, prev_u=None):
                         y[k] = v
                 y["score"] = max(y.get("score") or 0, x.get("score") or 0)
     prev = {x["code"]: x for x in (prev_u or [])}
+    src_sig = {}
+    for items in (b_items, q_items):
+        for x in items:
+            if x.get("signalDate"):
+                cur = src_sig.get(x["code"])
+                if cur is None or x["signalDate"] < cur[0]:
+                    src_sig[x["code"]] = (x["signalDate"],
+                                          bool(x.get("signalApprox")))
     out = list(merged.values())
     for y in out:
         y["source"] = "＋".join(y["sources"])
         p = prev.get(y["code"])
-        y["extend"] = bool(p)
-        y["streak"] = (p.get("streak", 1) + 1) if p else 1
+        mark_signal(y, p, prev_date, iso)
+        if not p and y["code"] in src_sig:
+            y["signalDate"], y["signalApprox"] = src_sig[y["code"]]
     out.sort(key=lambda x: -(x.get("score") or 0))
     return out
 
@@ -663,9 +685,8 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None):
                 x["score"] = round((2 * r_rs[i] + 2 * r_rev[i] + r_vr[i] + r_mk[i]) / 6 * 100, 1)
         prev = {x["code"]: x for x in (prev_items or [])}
         for x in items:
-            p = prev.get(x["code"])
-            x["extend"] = bool(p)
-            x["streak"] = (p.get("streak", 1) + 1) if p else 1
+            mark_signal(x, prev.get(x["code"]),
+                        (prev_day or {}).get("date"), iso)
             for k in ("_rs", "_rev", "_vr", "_mk"):
                 x.pop(k, None)
         items.sort(key=lambda x: -x["score"])
@@ -688,6 +709,7 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None):
         if p and not p.get("grace"):
             y["entryClose"] = p.get("entryClose") or p["close"]
             y["entryDate"] = p.get("entryDate") or (prev_day or {}).get("date")
+            mark_signal(y, p, (prev_day or {}).get("date"), iso)
         else:
             y["entryClose"], y["entryDate"] = y["close"], iso
         y["gainPct"] = round((y["close"] / y["entryClose"] - 1) * 100, 2)
@@ -717,6 +739,9 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None):
                   "changePct": s[6], "volumeLots": s[7],
                   "entryClose": entry, "gainPct": round(gain, 2),
                   "grace": True, "graceDays": days, "extend": False})
+        if not y.get("signalDate"):
+            y["signalDate"] = y.get("entryDate") or (prev_day or {}).get("date")
+            y["signalApprox"] = True
         grace.append(y)
     grace.sort(key=lambda x: -x["gainPct"])
     # Q版「品質趨勢2.6」
@@ -754,9 +779,7 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None):
             x["score"] = round(sum(r[i] for r in ranks) / 5 * 100, 1)
     prev_qmap = {x["code"]: x for x in ((prev_day or {}).get("q", {}) or {}).get("items", [])}
     for x in q_cand:
-        p = prev_qmap.get(x["code"])
-        x["extend"] = bool(p)
-        x["streak"] = (p.get("streak", 1) + 1) if p else 1
+        mark_signal(x, prev_qmap.get(x["code"]), (prev_day or {}).get("date"), iso)
         for k in ("_rev", "_roa", "_gmi", "_ocf", "_qs"):
             x.pop(k, None)
     q_cand.sort(key=lambda x: -x["score"])
@@ -802,9 +825,8 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None):
                 x["score"] = round((r_er[i] + r_gmi[i]) / 2 * 100, 1)
         prev_wmap = {x["code"]: x for x in ((prev_day or {}).get("w", {}) or {}).get("items", [])}
         for x in w_cand:
-            pp = prev_wmap.get(x["code"])
-            x["extend"] = bool(pp)
-            x["streak"] = (pp.get("streak", 1) + 1) if pp else 1
+            mark_signal(x, prev_wmap.get(x["code"]),
+                        (prev_day or {}).get("date"), iso)
             x.pop("_er", None); x.pop("_gmi", None)
         w_cand.sort(key=lambda x: -x["score"])
 
@@ -858,9 +880,7 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None):
             x["score"] = round((r_wvr[i] + r_brk[i]) / 2 * 100, 1)
     prev_kmap = {x["code"]: x for x in ((prev_day or {}).get("k", {}) or {}).get("items", [])}
     for x in k_cand:
-        pp = prev_kmap.get(x["code"])
-        x["extend"] = bool(pp)
-        x["streak"] = (pp.get("streak", 1) + 1) if pp else 1
+        mark_signal(x, prev_kmap.get(x["code"]), (prev_day or {}).get("date"), iso)
         x.pop("_wvr", None); x.pop("_brk", None)
     k_cand.sort(key=lambda x: -x["score"])
     # T版「月強週量3.0」：20000組針對性搜尋第1名。只用上一完整週/月
@@ -935,9 +955,7 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None):
             x["score"] = round(sum(r[i] for r in ranks) / 4 * 100, 1)
     prev_tmap = {x["code"]: x for x in ((prev_day or {}).get("t", {}) or {}).get("items", [])}
     for x in t_cand:
-        pp = prev_tmap.get(x["code"])
-        x["extend"] = bool(pp)
-        x["streak"] = (pp.get("streak", 1) + 1) if pp else 1
+        mark_signal(x, prev_tmap.get(x["code"]), (prev_day or {}).get("date"), iso)
         for k in ("_rev", "_wk", "_fcf", "_gmi"):
             x.pop(k, None)
     t_cand.sort(key=lambda x: -x["score"])
@@ -958,7 +976,8 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None):
         "q": {"qualCount": len(q_cand), "items": q_cand[:15]},
         "u": {"qualCount": len(union_items(b_items, q_cand[:15])),
               "items": union_items(b_items, q_cand[:15],
-                                   ((prev_day or {}).get("u", {}) or {}).get("items"))},
+                                   ((prev_day or {}).get("u", {}) or {}).get("items"),
+                                   (prev_day or {}).get("date"), iso)},
         "w": {"qualCount": len(w_cand), "seasonOn": season_on,
               "items": w_cand[:10]},
         "k": {"qualCount": len(k_cand), "items": k_cand[:10],
@@ -1104,7 +1123,8 @@ def main(now=None):
             earlier = [x for x in sorted(days) if x < k]
             if earlier:
                 prev_u = (days[earlier[-1]].get("u") or {}).get("items")
-            items = union_items(d["b"]["items"], d["q"]["items"], prev_u)
+            items = union_items(d["b"]["items"], d["q"]["items"], prev_u,
+                                days[earlier[-1]]["date"] if earlier else None, k)
             d["u"] = {"qualCount": len(items), "items": items}
     recent = [days[k] for k in sorted(days)][-10:]
     recent.reverse()
