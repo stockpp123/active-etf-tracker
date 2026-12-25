@@ -584,6 +584,43 @@ def pct_ranks(vals):
     return ranks
 
 
+def weekly_breakout_at(weeks, i):
+    """第 i 週是否符合週K突破的週線條件（不含20日均成交金額濾網）。
+
+    條件與每日掃描相同：週量>前5週均量1.5倍、週收盤站上週
+    MA5/10/20/60、週收盤突破前10週最高價。歷史週用完整週K，
+    本週用本週至今（週中訊號可能消失，次日掃描會重算）。
+    """
+    if i < 59 or i >= len(weeks):
+        return False
+    wclose = weeks[i][2]
+    closes = [w[2] for w in weeks[:i + 1]]
+    if not all(wclose > sum(closes[-n:]) / n for n in (5, 10, 20, 60)):
+        return False
+    if wclose <= max(w[1] for w in weeks[i - 10:i]):
+        return False
+    prev5_vol = sum(w[3] for w in weeks[i - 5:i]) / 5
+    return bool(prev5_vol and weeks[i][3] / prev5_vol > 1.5)
+
+
+def weekly_breakout_signal_week(weeks):
+    """本輪連續符合週K突破條件的第一週。
+
+    回傳 (signalWeek週一ISO日期, signalWeekKey, signalWeekApprox)；
+    目前不符合回 None。用存檔72週歷史逐週回推，不受每日入選
+    前10名與 signalDate 種子日影響。若連續段延伸到可判定範圍
+    起點（第60週，之前缺週MA60無法判定），標 approx。
+    """
+    if not weekly_breakout_at(weeks, len(weeks) - 1):
+        return None
+    start = len(weeks) - 1
+    while start > 59 and weekly_breakout_at(weeks, start - 1):
+        start -= 1
+    key = int(weeks[start][0])
+    monday = date.fromisocalendar(key // 100, key % 100, 1)
+    return monday.isoformat(), key, start == 59
+
+
 def mark_signal(x, p, prev_date, iso):
     """訊號日追蹤：連續入選沿用首日 signalDate；舊資料無 signalDate 時
     以前一日為界標 signalApprox（實際訊號日可能更早，頁面顯示 ≤）。"""
@@ -973,6 +1010,7 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
         roe, gm = fin.get(code, [None, None])
         mk = month_k(months, cur_ym)
         rev_yoy = rev.get(code)
+        sig_week = weekly_breakout_signal_week(weeks)
         k_cand.append({
             "code": code, "name": name, "market": market, "close": closes[-1],
             "changePct": chg, "volumeLots": vol,
@@ -984,6 +1022,9 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
             "monthK": round(mk, 1) if mk is not None else None,
             "amt20Yi": round(amt20 / 10000, 2), "_wvr": wvr,
             "_brk": wclose / prev10_high - 1,
+            "signalWeek": sig_week[0] if sig_week else None,
+            "signalWeekKey": sig_week[1] if sig_week else None,
+            "signalWeekApprox": bool(sig_week and sig_week[2]),
         })
     if k_cand:
         r_wvr = pct_ranks([x["_wvr"] for x in k_cand])
@@ -993,6 +1034,11 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
     prev_kmap = {x["code"]: x for x in ((prev_day or {}).get("k", {}) or {}).get("items", [])}
     for x in k_cand:
         mark_signal(x, prev_kmap.get(x["code"]), (prev_day or {}).get("date"), iso)
+        # 週K突破標「出現訊號那週」：signalDate 同步改為訊號週週一，
+        # 不用每日入選前10名的首日（種子日會誤標 ≤12/24）。
+        if x.get("signalWeek"):
+            x["signalDate"] = x["signalWeek"]
+            x["signalApprox"] = bool(x.get("signalWeekApprox"))
         x.pop("_wvr", None); x.pop("_brk", None)
     k_cand.sort(key=lambda x: -x["score"])
     # T版「月強週量3.0」：20000組針對性搜尋第1名。只用上一完整週/月
