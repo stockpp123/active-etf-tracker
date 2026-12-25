@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""穩健出量 A/B/C 三版＋品質趨勢2.6＋綜合聯集＋旺季品質＋週K突破＋月強週量3.0 掃描（2026-12-24 回測定版，19:45 full 模式滾動）。
+"""穩健出量 A/B/C 三版＋品質趨勢2.6＋綜合聯集＋旺季品質＋週K突破＋月強週量3.0＋月強優化版 掃描（2026-12-24 回測定版，19:45 full 模式滾動）。
 
 共同條件：收盤>MA20、MA20>MA60、60日報酬>加權、20日均成交金額≥2,000萬元、
 出量（5日均量>20日均量1.3倍）、近1月營收YoY>5%、毛利率（單季）>20%。
@@ -631,7 +631,119 @@ def union_items(b_items, q_items, prev_u=None, prev_date=None, iso=None):
     return out
 
 
-def scan_day(state, iso, rev, fin, prev_day, qual=None):
+
+def optimized_candidates(state, iso, rev, fin, mk_floor=55):
+    """O版「月強優化版」：月K>70、月MA6乖離0~10%、近1月營收YoY>10%、
+    日趨勢（收盤>MA20>MA60）、20日均成交金額≥2,000萬元，候選依營收YoY
+    由高至低挑前8檔。月K與月MA6乖離只用上一完整月（同回測）。
+    回測（2016-2026、訊號次日收盤進場、收盤虧損3.5%停損、移動停利30%、
+    抱60日、大盤<MA60不新進場、成本0.585%）：勝率42.9%/盈虧比4.00/
+    年化+31.8%/回撤-14.5%/485筆；20年年化+21.7%/回撤-16.1%。
+    參數搜尋挑選且鄰域跳動、倖存者偏差，年化應打折。每日掃描只列
+    選股訊號，不追蹤停損/移動停利/持有到期出場。回測月K為還原價，
+    未還原月K僅作預篩（>55），候選再以 Yahoo 還原月K判定 >70。"""
+    cur_ym = iso[:4] + iso[5:7]
+    cand = []
+    ready = 0
+    for code, s in state["stocks"].items():
+        name, market, closes, vols, amts, months, chg, vol = s[:8]
+        if len(closes) < 60 or len(amts) < 20:
+            continue
+        done_m = [m for m in months if m[0] < cur_ym]
+        if len(done_m) < 6:
+            continue
+        ready += 1
+        close = closes[-1]
+        ma20 = sum(closes[-20:]) / 20
+        ma60 = sum(closes[-60:]) / 60
+        if not (close > ma20 > ma60):
+            continue
+        amt20 = sum(amts[-20:]) / 20  # 萬元
+        if amt20 < 2000:
+            continue
+        rev_yoy = rev.get(code)
+        if rev_yoy is None or rev_yoy <= 10:
+            continue
+        mk = month_k(months, cur_ym)
+        if mk is None or mk <= mk_floor:
+            continue
+        ma6 = sum(m[3] for m in done_m[-6:]) / 6
+        if not ma6:
+            continue
+        bias6 = done_m[-1][3] / ma6 - 1
+        if not (0 < bias6 < 0.10):
+            continue
+        roe, gm = fin.get(code, [None, None])
+        cand.append({
+            "code": code, "name": name, "market": market, "close": close,
+            "changePct": chg, "volumeLots": vol,
+            "revYoy": round(rev_yoy, 2), "roe": roe, "gm": gm,
+            "monthK": round(mk, 1), "monthBias6Pct": round(bias6 * 100, 2),
+            "ma20": round(ma20, 2), "ma60": round(ma60, 2),
+            "amt20Yi": round(amt20 / 10000, 2), "_rev": rev_yoy,
+        })
+    return cand, ready
+
+
+def fetch_adj_month_k(code, market, cur_ym):
+    """Yahoo 還原月K（上一完整月，9,3,3）；抓不到回 None。"""
+    suffixes = [".TW", ".TWO"] if market == "tse" else [".TWO", ".TW"]
+    for suf in suffixes:
+        try:
+            d = http_json("https://query1.finance.yahoo.com/v8/finance/chart/"
+                          f"{code}{suf}?interval=1mo&range=max&events=div%2Csplit",
+                          timeout=30)
+            r = d["chart"]["result"][0]
+            q = r["indicators"]["quote"][0]
+            adj = r["indicators"]["adjclose"][0]["adjclose"]
+            rows = []
+            for t, h, l, c, a in zip(r["timestamp"], q["high"], q["low"],
+                                     q["close"], adj):
+                if None in (h, l, c, a) or not c:
+                    continue
+                day = (datetime.fromtimestamp(t, timezone.utc)
+                       + timedelta(hours=8)).date()
+                if f"{day.year}{day.month:02d}" >= cur_ym:
+                    continue
+                f = a / c
+                rows.append((h * f, l * f, a))
+            if len(rows) < 9:
+                continue
+            K = 50.0
+            for i, x in enumerate(rows):
+                win = rows[max(0, i - 8):i + 1]
+                h9 = max(y[0] for y in win); l9 = min(y[1] for y in win)
+                rsv = 50.0 if h9 <= l9 else (x[2] - l9) / (h9 - l9) * 100
+                K = 2 / 3 * K + 1 / 3 * rsv
+            return round(K, 2)
+        except Exception as e:
+            print(f"adj monthK {code}{suf} failed: {e}")
+    return None
+
+
+def optimized_part(state, iso, rev, fin, prev_day, adj_mk=None):
+    cand, ready = optimized_candidates(state, iso, rev, fin)
+    out = []
+    for x in cand:
+        mk = (adj_mk or {}).get(x["code"], x["monthK"])
+        if mk is None or mk <= 70:
+            continue
+        x = dict(x)
+        x["monthK"] = round(mk, 1)
+        out.append(x)
+    out.sort(key=lambda x: -x["_rev"])
+    if out:
+        ranks = pct_ranks([x["_rev"] for x in out])
+        for i, x in enumerate(out):
+            x["score"] = round(ranks[i] * 100, 1)
+    prev_map = {x["code"]: x for x in ((prev_day or {}).get("o", {}) or {}).get("items", [])}
+    for x in out:
+        mark_signal(x, prev_map.get(x["code"]), (prev_day or {}).get("date"), iso)
+        x.pop("_rev", None)
+    return {"qualCount": len(out), "items": out[:8], "pending": ready < 500}
+
+
+def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
     taiex = state.get("taiex") or []
     tx_ret60 = taiex[-1] / taiex[-61] - 1 if len(taiex) >= 61 and taiex[-61] else None
     cur_ym = iso[:4] + iso[5:7]
@@ -984,6 +1096,7 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None):
               "pending": weeks_ready < 500},
         "t": {"qualCount": len(t_cand), "items": t_cand[:20],
               "pending": t_ready < 500},
+        "o": optimized_part(state, iso, rev, fin, prev_day, adj_mk),
     }
 
 
@@ -1104,8 +1217,25 @@ def main(now=None):
         return {"date": scan.get("date"), "fetched": fetched}
     days = {d["date"]: d for d in scan.get("days", [])}
     prev_day = days.get(max([k for k in days if k < state["date"]], default=None))
-    if state["date"] not in days or fetched or qual_updated or "w" not in days[state["date"]] or days[state["date"]].get("w", {}).get("pending") or "k" not in days[state["date"]] or days[state["date"]].get("k", {}).get("pending") or "t" not in days[state["date"]] or days[state["date"]].get("t", {}).get("pending"):
-        day = scan_day(state, state["date"], fund["rev"], fund["fin"], prev_day, fund.get("qual"))
+    adj_mk = {}
+    try:
+        _cur_ym = state["date"][:4] + state["date"][5:7]
+        _cache = fund.get("adjMonthK") or {}
+        if _cache.get("ym") != _cur_ym:
+            _cache = {"ym": _cur_ym, "values": {}}
+        _pre, _ready = optimized_candidates(state, state["date"], fund["rev"], fund["fin"])
+        for _x in _pre:
+            if _x["code"] not in _cache["values"]:
+                _v = fetch_adj_month_k(_x["code"], _x["market"], _cur_ym)
+                if _v is not None:
+                    _cache["values"][_x["code"]] = _v
+        fund["adjMonthK"] = _cache
+        adj_mk = _cache["values"]
+        save("ROBUSTSTATE.json", state)
+    except Exception as e:
+        print(f"robust adj monthK failed, use unadjusted: {e}")
+    if state["date"] not in days or fetched or qual_updated or "w" not in days[state["date"]] or days[state["date"]].get("w", {}).get("pending") or "k" not in days[state["date"]] or days[state["date"]].get("k", {}).get("pending") or "t" not in days[state["date"]] or days[state["date"]].get("t", {}).get("pending") or "o" not in days[state["date"]] or days[state["date"]].get("o", {}).get("pending"):
+        day = scan_day(state, state["date"], fund["rev"], fund["fin"], prev_day, fund.get("qual"), adj_mk)
         day["revYm"] = fund.get("revYm")
         day["finQuarter"] = fund.get("finQuarter")
         days[state["date"]] = day
@@ -1118,6 +1248,8 @@ def main(now=None):
             d["k"] = {"qualCount": 0, "items": [], "pending": True}
         if "t" not in d:
             d["t"] = {"qualCount": 0, "items": [], "pending": True}
+        if "o" not in d:
+            d["o"] = {"qualCount": 0, "items": [], "pending": True}
         if "u" not in d and "b" in d and "q" in d:
             prev_u = None
             earlier = [x for x in sorted(days) if x < k]
@@ -1136,12 +1268,14 @@ def main(now=None):
           f"C={[p['code'] for p in today['c']['items']]} grace={today['c']['graceCount']} "
           f"Q qual={today['q']['qualCount']} top15={[p['code'] for p in today['q']['items']]} "
           f"T qual={today['t']['qualCount']} top20={[p['code'] for p in today['t']['items']]} "
+          f"O qual={today['o']['qualCount']} top8={[p['code'] for p in today['o']['items']]} "
           f"revYm={fund.get('revYm')} fin={fund.get('finQuarter')}")
     return {"date": state["date"], "fetched": fetched,
             "a": [p["code"] for p in today["a"]["items"]],
             "b": [p["code"] for p in today["b"]["items"]],
             "c": [p["code"] for p in today["c"]["items"]],
-            "q": [p["code"] for p in today["q"]["items"]]}
+            "q": [p["code"] for p in today["q"]["items"]],
+            "o": [p["code"] for p in today["o"]["items"]]}
 
 
 if __name__ == "__main__":
