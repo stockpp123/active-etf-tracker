@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""穩健出量 A/B/C 三版＋品質趨勢2.6＋綜合聯集＋旺季品質＋週K突破 掃描（2026-12-24 回測定版，19:45 full 模式滾動）。
+"""穩健出量 A/B/C 三版＋品質趨勢2.6＋綜合聯集＋旺季品質＋週K突破＋月強週量3.0 掃描（2026-12-24 回測定版，19:45 full 模式滾動）。
 
 共同條件：收盤>MA20、MA20>MA60、60日報酬>加權、20日均成交金額≥2,000萬元、
 出量（5日均量>20日均量1.3倍）、近1月營收YoY>5%、毛利率（單季）>20%。
@@ -540,8 +540,8 @@ def fetch_quality(today):
 
 
 # ---------- 掃描 ----------
-def month_k(months, cur_ym):
-    """上月完成月K（KD 9,3,3，遞迴自存檔月份）。"""
+def month_kd(months, cur_ym):
+    """上月完成月KD（9,3,3，遞迴自存檔月份），回傳 (K,D) 或 None。"""
     done = [m for m in months if m[0] < cur_ym]
     if len(done) < 3:
         return None
@@ -552,7 +552,28 @@ def month_k(months, cur_ym):
         rsv = 50.0 if h9 <= l9 else (c - l9) / (h9 - l9) * 100
         K = 2 / 3 * K + 1 / 3 * rsv
         D = 2 / 3 * D + 1 / 3 * K
-    return K
+    return K, D
+
+
+def month_k(months, cur_ym):
+    kd = month_kd(months, cur_ym)
+    return kd[0] if kd else None
+
+
+def week_kd(weeks):
+    """完整週KD（9,3,3）；weeks=[[key,高,收,量,低],...]，缺低以收盤近似。"""
+    if len(weeks) < 3:
+        return None
+    K = D = 50.0
+    for t, w in enumerate(weeks):
+        win = weeks[max(0, t - 8):t + 1]
+        h9 = max(x[1] for x in win)
+        l9 = min(x[4] if len(x) > 4 else x[2] for x in win)
+        c = w[2]
+        rsv = 50.0 if h9 <= l9 else (c - l9) / (h9 - l9) * 100
+        K = 2 / 3 * K + 1 / 3 * rsv
+        D = 2 / 3 * D + 1 / 3 * K
+    return K, D
 
 
 def pct_ranks(vals):
@@ -842,6 +863,86 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None):
         x["streak"] = (pp.get("streak", 1) + 1) if pp else 1
         x.pop("_wvr", None); x.pop("_brk", None)
     k_cand.sort(key=lambda x: -x["score"])
+    # T版「月強週量3.0」：20000組針對性搜尋第1名。只用上一完整週/月
+    # （同回測，不用未完成週/月、不用日指標）：月K>70、月K>月D、
+    # 月MA6乖離0~10%（上月收盤÷近6月均收-1）、近1月營收YoY>10%、
+    # 上週量>前5週均量1.3倍、週趨勢（週收>週MA10>週MA20）、
+    # 20日均成交金額≥1,000萬元；營收YoY+週K+現金流/資產+毛利改善
+    # 百分位等權排序挑前20（回測排序FCF以營業現金流/資產近似）。
+    # 回測勝率60.19%/盈虧比3.02/年化+27.14%/回撤-21.43%/約5.5檔/216筆，
+    # 抱60天全出場、大盤<MA60減半；錨點偏移盈虧比掉至約1.9-2.3、
+    # 回撤擴大，20年勝率56.64%/盈虧比2.35/年化+14.02%/回撤-26.50%。
+    _d = datetime.strptime(iso, "%Y-%m-%d").date()
+    cur_wk = _d.isocalendar()[0] * 100 + _d.isocalendar()[1]
+    t_cand = []
+    for code, s in state["stocks"].items():
+        if len(s) < 9 or len(s[4]) < 20:
+            continue
+        name, market, closes, vols, amts, months, chg, vol = s[:8]
+        amt20 = sum(amts[-20:]) / 20
+        if amt20 < 1000:
+            continue
+        rev_yoy = rev.get(code)
+        if rev_yoy is None or rev_yoy <= 10:
+            continue
+        done_m = [m for m in months if m[0] < cur_ym]
+        if len(done_m) < 6:
+            continue
+        kd = month_kd(months, cur_ym)
+        if not kd or kd[0] <= 70 or kd[0] <= kd[1]:
+            continue
+        ma6 = sum(m[3] for m in done_m[-6:]) / 6
+        if not ma6:
+            continue
+        bias6 = done_m[-1][3] / ma6 - 1
+        if not (0 < bias6 < 0.10):
+            continue
+        weeks = [w for w in s[8] if w[0] < cur_wk]
+        if len(weeks) < 21:
+            continue
+        wcloses = [w[2] for w in weeks]
+        wma10 = sum(wcloses[-10:]) / 10
+        wma20 = sum(wcloses[-20:]) / 20
+        if not (wcloses[-1] > wma10 > wma20):
+            continue
+        prev5_vol = sum(w[3] for w in weeks[-6:-1]) / 5
+        if not prev5_vol:
+            continue
+        wvr = weeks[-1][3] / prev5_vol
+        if wvr <= 1.3:
+            continue
+        wkd = week_kd(weeks)
+        if not wkd:
+            continue
+        qq = (qual or {}).get(code) or [None, None, None, None, None]
+        roe, gm = fin.get(code, [None, None])
+        t_cand.append({
+            "code": code, "name": name, "market": market, "close": closes[-1],
+            "changePct": chg, "volumeLots": vol,
+            "revYoy": round(rev_yoy, 2), "roe": roe, "gm": gm,
+            "monthK": round(kd[0], 1), "monthD": round(kd[1], 1),
+            "monthBias6Pct": round(bias6 * 100, 2),
+            "weekVolRatio": round(wvr, 2), "weekK": round(wkd[0], 1),
+            "gmImp": qq[2], "ocfA": qq[3],
+            "amt20Yi": round(amt20 / 10000, 2),
+            "_rev": rev_yoy, "_wk": wkd[0],
+            "_fcf": qq[3] if qq[3] is not None else -1e9,
+            "_gmi": qq[2] if qq[2] is not None else -1e9,
+        })
+    if t_cand:
+        ranks = [pct_ranks([x[k] for x in t_cand]) for k in ("_rev", "_wk", "_fcf", "_gmi")]
+        for i, x in enumerate(t_cand):
+            x["score"] = round(sum(r[i] for r in ranks) / 4 * 100, 1)
+    prev_tmap = {x["code"]: x for x in ((prev_day or {}).get("t", {}) or {}).get("items", [])}
+    for x in t_cand:
+        pp = prev_tmap.get(x["code"])
+        x["extend"] = bool(pp)
+        x["streak"] = (pp.get("streak", 1) + 1) if pp else 1
+        for k in ("_rev", "_wk", "_fcf", "_gmi"):
+            x.pop(k, None)
+    t_cand.sort(key=lambda x: -x["score"])
+    t_ready = sum(1 for s in state["stocks"].values()
+                  if len(s) >= 9 and len([w for w in s[8] if w[0] < cur_wk]) >= 21)
     weeks_ready = sum(1 for s in state["stocks"].values() if len(s) >= 9 and len(s[8]) >= 61)
     tx_vals = [v for v in taiex if v]
     tx_ma60 = sum(tx_vals[-60:]) / 60 if len(tx_vals) >= 60 else None
@@ -862,6 +963,8 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None):
               "items": w_cand[:10]},
         "k": {"qualCount": len(k_cand), "items": k_cand[:10],
               "pending": weeks_ready < 500},
+        "t": {"qualCount": len(t_cand), "items": t_cand[:20],
+              "pending": t_ready < 500},
     }
 
 
@@ -936,8 +1039,12 @@ def main(now=None):
                 weeks = s[8]
                 if weeks and weeks[-1][0] == _wk:
                     w = weeks[-1]; w[1] = max(w[1], high); w[2] = close; w[3] += vol
+                    if len(w) < 5:
+                        w.append(low)
+                    else:
+                        w[4] = min(w[4], low)
                 elif not weeks or weeks[-1][0] < _wk:
-                    weeks.append([_wk, high, close, vol])
+                    weeks.append([_wk, high, close, vol, low])
         for s in state["stocks"].values():
             if len(s) >= 9:
                 s[8] = s[8][-72:]
@@ -978,7 +1085,7 @@ def main(now=None):
         return {"date": scan.get("date"), "fetched": fetched}
     days = {d["date"]: d for d in scan.get("days", [])}
     prev_day = days.get(max([k for k in days if k < state["date"]], default=None))
-    if state["date"] not in days or fetched or qual_updated or "w" not in days[state["date"]] or days[state["date"]].get("w", {}).get("pending") or "k" not in days[state["date"]] or days[state["date"]].get("k", {}).get("pending"):
+    if state["date"] not in days or fetched or qual_updated or "w" not in days[state["date"]] or days[state["date"]].get("w", {}).get("pending") or "k" not in days[state["date"]] or days[state["date"]].get("k", {}).get("pending") or "t" not in days[state["date"]] or days[state["date"]].get("t", {}).get("pending"):
         day = scan_day(state, state["date"], fund["rev"], fund["fin"], prev_day, fund.get("qual"))
         day["revYm"] = fund.get("revYm")
         day["finQuarter"] = fund.get("finQuarter")
@@ -990,6 +1097,8 @@ def main(now=None):
                       "items": [], "pending": True}
         if "k" not in d:
             d["k"] = {"qualCount": 0, "items": [], "pending": True}
+        if "t" not in d:
+            d["t"] = {"qualCount": 0, "items": [], "pending": True}
         if "u" not in d and "b" in d and "q" in d:
             prev_u = None
             earlier = [x for x in sorted(days) if x < k]
@@ -1006,6 +1115,7 @@ def main(now=None):
           f"B={len(today['b']['items'])} {[p['code'] for p in today['b']['items']]} "
           f"C={[p['code'] for p in today['c']['items']]} grace={today['c']['graceCount']} "
           f"Q qual={today['q']['qualCount']} top15={[p['code'] for p in today['q']['items']]} "
+          f"T qual={today['t']['qualCount']} top20={[p['code'] for p in today['t']['items']]} "
           f"revYm={fund.get('revYm')} fin={fund.get('finQuarter')}")
     return {"date": state["date"], "fetched": fetched,
             "a": [p["code"] for p in today["a"]["items"]],
