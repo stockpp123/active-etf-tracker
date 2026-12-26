@@ -1,30 +1,42 @@
 #!/usr/bin/env python3
-"""穩健出量 A/B/C 三版＋品質趨勢2.6＋綜合聯集＋旺季品質＋週K突破＋月強週量3.0＋月強優化版 掃描（2026-12-24 回測定版，19:45 full 模式滾動）。
+"""穩健出量 A/B/C 三版＋品質趨勢＋綜合聯集（2026-12-26 統一口徑優化版 opt，
+取代舊條件）＋旺季品質＋週K突破＋月強週量3.0＋月強優化版 掃描（19:45 full 滾動）。
+W/K/T/O 四版條件不變（見各段註解）。
 
-共同條件：收盤>MA20、MA20>MA60、60日報酬>加權、20日均成交金額≥2,000萬元、
-出量（5日均量>20日均量1.3倍）、近1月營收YoY>5%、毛利率（單季）>20%。
-A版「穩健出量2.2」：月K>40、ROE（近四季）>12%，綜合分數挑前10檔
-  （分數＝入選股內百分位：贏大盤幅度x2＋營收YoYx2＋出量倍數＋月K，滿分100）。
-B版「穩健出量高勝率」：月K>50、ROE>10%，全持有不挑前段。
-C版「穩健出量2.5」：同A版條件與前10檔，出場加寬限延抱——掉出名單但
-  自入選以來漲>20%者多抱一期（每日掃描以續列標「寬限延抱」呈現，
-  最多續列60個掃描日；回測為60日到期不再入選時寬限一期）。
-Q版「品質趨勢2.6」：營收YoY>7.5%、品質8項≥6（ROA>0、ROA連2季成長、
-  營業現金流>0、非流動負債<近3季平均、流動比>近5季平均、毛利率>近5季平均、
-  資產週轉>近2季平均、近4季平均自由現金流>0）、毛利率>20%、收盤>MA20、
-  MA20>MA60、月K>40，分數（營收/ROA_TTM/毛利改善/FCF÷資產/品質分數等權百分位）
-  挑前15檔，延抱標記，大盤<MA60減半提示。回測勝率56.65%/盈虧比2.61/
-  年化+30.91%/回撤-24.72%/約14.5檔（22萬組搜尋挑選，過度配適風險高，
-  再平衡日偏移勝率崩至約49-53%）。注意：整批資本支出資料不可得，
-  每日掃描FCF以營業現金流（MOPS t163sb20）近似，與回測FCF口徑略有差異。
+共同定義：TREND＝收盤>MA20 且 MA20>MA60；RS＝個股60日報酬−大盤60日報酬（pp）；
+VR5＝5日均量÷20日均量；月K＝上一個完成月的月K（9,3,3）；營收＝近1月營收YoY；
+品質分＝品質8項（ROA>0、ROA連2季成長、營業現金流>0、非流動負債<近3季平均、
+流動比>近5季平均、毛利率>近5季平均、資產週轉>近2季平均、近4季平均自由現金流>0）。
+排序分數皆為候選池內百分位加權（滿分100），永遠排序取前N。
+B版「穩健出量高勝率opt」：TREND、RS>0、20日均成交金額≥1,000萬元、VR5>1.0、
+  營收>7.5%、月K>60、ROE（近四季）>8%、毛利率（單季）>20%；
+  排序 RSx2＋營收x2＋出量＋月K，取前15檔。
+A版「穩健出量2.2opt」：TREND、RS>0、成交≥1,000萬元、VR5>1.0、營收>10%、
+  月K>40、ROE>10%、毛利率>20%、品質分≥6；排序 RSx2＋營收x2＋月Kx2，取前12檔。
+C版「穩健出量2.5opt（無寬限）」：TREND、RS>3pp、成交≥2,000萬元、VR5>1.0、
+  營收>10%、月K>40、ROE>15%、毛利率>25%；排序同A版，取前10檔。
+  已移除舊版寬限延抱（掉出名單續列）邏輯，graceCount 恆為0。
+Q版「品質趨勢opt」：營收>7.5%、品質分≥5、毛利率>15%、TREND、月K>60、
+  VR5>1.0、RS>0；排序 營收＋ROA_TTM＋毛利改善＋FCF÷資產＋品質分x2，取前15檔。
+  注意：整批資本支出資料不可得，每日掃描FCF以營業現金流（MOPS t163sb20）
+  近似，與回測FCF口徑略有差異；毛利改善亦為掃描端近似定義。
+U版「綜合聯集opt」：B版入選 ∪ Q版入選，再以 營收x2＋RS＋月K＋品質分＋ROA
+  百分位排序截前15檔（缺值以最低處理）；qualCount 為截斷前聯集總數，標來源。
 贏家延抱標記：前一交易日也在同一版入選名單者標「延抱」並計連續入選天數
-  （回測延抱為60日再平衡時仍符合續抱；每日掃描以連續入選呈現）。
-回測（2016-2026全上市櫃、60日再平衡、大盤<MA60減半、成本0.585%）：
-  A 盈虧比2.32/勝率55.63%/回撤-25.02%/年化+26.22%/約8檔；
-  B 勝率58%/盈虧比2.12/年化+25.59%/回撤-24.57%/約12檔；
-  C 勝率54.51%/盈虧比2.54/年化+25.07%/回撤-25.02%/約9檔
-  （搜尋88變體挑最佳，有過度配適風險）。
-  今日名單回溯有倖存者偏差，年化高估。
+  （回測延抱為60日再平衡時仍符合續抱；每日掃描以連續入選呈現），
+  大盤<MA60減半提示。
+回測（2026-12-26 統一口徑：2016-2026全上市櫃、訊號次日收盤進場、60日再平衡、
+永遠排序取前N、延抱合併計筆、大盤<MA60曝險減半、成本0.585%；
+勝率/盈虧比/年化/回撤）：
+  B 高勝率opt 49.32%/2.19/+25.98%/-30.93%（約12.6檔）；
+  A 2.2opt    48.00%/2.15/+35.58%/-29.69%（約7.6檔）；
+  C 2.5opt    50.34%/2.39/+26.21%/-33.42%（約7.6檔，無寬限）；
+  Q 品質opt   53.08%/2.16/+32.46%/-27.65%（約12.7檔）；
+  U 聯集opt   52.08%/2.06/+28.58%/-28.17%（約13.7檔，cap15）。
+  今日名單回溯有倖存者偏差（下市股不在名單），年化系統性高估；
+  且經24,000組搜尋挑選，含過度配適。六個再平衡 offset 平均年化明顯較低
+  （約 B+20.8%/A+21.4%/C+17.8%/Q+24.8%/U+22.9%）、最差回撤約-42%~-53%，
+  頭條數字為錨點0結果，倉位規劃應以 offset 區間為準。
 資料：證交所 MI_INDEX＋櫃買上櫃日報表（價格/量/成交金額/加權指數）、
 證交所/櫃買 openapi 月營收、公開資訊觀測站 MOPS 逐季損益/資產負債表
 （ROE＝近四季稅後淨利÷平均權益，毛利率＝單季毛利÷單季營收；
@@ -635,9 +647,12 @@ def mark_signal(x, p, prev_date, iso):
 
 
 def union_items(b_items, q_items, prev_u=None, prev_date=None, iso=None):
-    """綜合聯集：穩健出量高勝率(b)＋品質趨勢2.6(q)聯集等權，標來源。"""
+    """綜合聯集opt：穩健出量高勝率opt(b)入選 ∪ 品質趨勢opt(q)入選，
+    再以 營收x2＋RS＋月K＋品質分＋ROA 百分位排序截前15檔，標來源。
+    缺值（舊資料 b 無 qualScore/roaTtm、q 無 rsPp 等）排序以最低處理。
+    回傳 (截斷後items, 截斷前聯集總數)。"""
     merged = {}
-    for src, items in (("穩健出量高勝率", b_items), ("品質趨勢2.6", q_items)):
+    for src, items in (("穩健出量高勝率opt", b_items), ("品質趨勢opt", q_items)):
         for x in items:
             y = merged.get(x["code"])
             if y is None:
@@ -647,7 +662,19 @@ def union_items(b_items, q_items, prev_u=None, prev_date=None, iso=None):
                 for k, v in x.items():
                     if y.get(k) is None and v is not None:
                         y[k] = v
-                y["score"] = max(y.get("score") or 0, x.get("score") or 0)
+    out = list(merged.values())
+    if out:
+        specs = (("revYoy", 2), ("rsPp", 1), ("monthK", 1),
+                 ("qualScore", 1), ("roaTtm", 1))
+        ranks = {}
+        for key, _w in specs:
+            vals = [x.get(key) for x in out]
+            r = pct_ranks([v if v is not None else -1e18 for v in vals])
+            ranks[key] = [0.0 if v is None else r[i] for i, v in enumerate(vals)]
+        for i, y in enumerate(out):
+            y["score"] = round(
+                sum(w * ranks[key][i] for key, w in specs)
+                / sum(w for _k, w in specs) * 100, 1)
     prev = {x["code"]: x for x in (prev_u or [])}
     src_sig = {}
     for items in (b_items, q_items):
@@ -657,7 +684,6 @@ def union_items(b_items, q_items, prev_u=None, prev_date=None, iso=None):
                 if cur is None or x["signalDate"] < cur[0]:
                     src_sig[x["code"]] = (x["signalDate"],
                                           bool(x.get("signalApprox")))
-    out = list(merged.values())
     for y in out:
         y["source"] = "＋".join(y["sources"])
         p = prev.get(y["code"])
@@ -665,8 +691,7 @@ def union_items(b_items, q_items, prev_u=None, prev_date=None, iso=None):
         if not p and y["code"] in src_sig:
             y["signalDate"], y["signalApprox"] = src_sig[y["code"]]
     out.sort(key=lambda x: -(x.get("score") or 0))
-    return out
-
+    return out[:15], len(out)
 
 
 def optimized_candidates(state, iso, rev, fin, mk_floor=55):
@@ -798,123 +823,107 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
         rs_pp = (ret60 - tx_ret60) * 100
         if rs_pp <= 0:
             continue
-        amt20 = sum(amts[-20:]) / 20  # 萬元
-        if amt20 < 2000:
+        amt20 = sum(amts[-20:]) / 20  # 萬元（a/b≥1,000萬、c≥2,000萬，c 另篩）
+        if amt20 < 1000:
             continue
         vol5 = sum(vols[-5:]) / 5
         vol20 = sum(vols[-20:]) / 20
         vr5 = vol5 / vol20 if vol20 else 0
-        if vr5 <= 1.3:
+        if vr5 <= 1.0:
             continue
         rev_yoy = rev.get(code)
-        if rev_yoy is None or rev_yoy <= 5:
+        if rev_yoy is None or rev_yoy <= 7.5:  # b>7.5%、a/c>10%（另篩）
             continue
         roe, gm = fin.get(code, [None, None])
-        if gm is None or gm <= 20 or roe is None:
+        if gm is None or gm <= 20 or roe is None:  # a/b 毛利率>20%、c>25%（另篩）
             continue
         mk = month_k(months, cur_ym)
         if mk is None:
             continue
+        qq = (qual or {}).get(code)
         cand.append({
             "code": code, "name": name, "market": market, "close": close,
             "changePct": chg, "volumeLots": vol,
             "rsPp": round(rs_pp, 2), "revYoy": round(rev_yoy, 2),
             "roe": roe, "gm": gm, "monthK": round(mk, 1),
+            "qualScore": qq[0] if qq else None,
+            "roaTtm": qq[1] if qq else None,
             "volRatio5": round(vr5, 2), "amt20Yi": round(amt20 / 10000, 2),
             "_rs": rs_pp, "_rev": rev_yoy, "_vr": vr5, "_mk": mk,
+            "_amt": amt20,
         })
 
-    def build(items, prev_items):
+    def build(items, prev_items, specs):
+        # specs=[(欄位,權重),...]，候選池內百分位加權，滿分100
         if items:
-            r_rs = pct_ranks([x["_rs"] for x in items])
-            r_rev = pct_ranks([x["_rev"] for x in items])
-            r_vr = pct_ranks([x["_vr"] for x in items])
-            r_mk = pct_ranks([x["_mk"] for x in items])
+            ranks = {k: pct_ranks([x[k] for x in items]) for k, _w in specs}
             for i, x in enumerate(items):
-                x["score"] = round((2 * r_rs[i] + 2 * r_rev[i] + r_vr[i] + r_mk[i]) / 6 * 100, 1)
+                x["score"] = round(
+                    sum(w * ranks[k][i] for k, w in specs)
+                    / sum(w for _k, w in specs) * 100, 1)
         prev = {x["code"]: x for x in (prev_items or [])}
         for x in items:
             mark_signal(x, prev.get(x["code"]),
                         (prev_day or {}).get("date"), iso)
-            for k in ("_rs", "_rev", "_vr", "_mk"):
+            for k in ("_rs", "_rev", "_vr", "_mk", "_amt"):
                 x.pop(k, None)
         items.sort(key=lambda x: -x["score"])
         return items
 
-    a_all = [dict(x) for x in cand if x["_mk"] > 40 and x["roe"] > 12]
-    b_all = [dict(x) for x in cand if x["_mk"] > 50 and x["roe"] > 10]
+    # 2026-12-26 統一口徑優化版（見檔頭）：b 高勝率opt / a 2.2opt / c 2.5opt無寬限
+    b_all = [dict(x) for x in cand
+             if x["_mk"] > 60 and x["roe"] > 8]
+    a_all = [dict(x) for x in cand
+             if x["_rev"] > 10 and x["_mk"] > 40 and x["roe"] > 10
+             and x["qualScore"] is not None and x["qualScore"] >= 6]
+    c_all = [dict(x) for x in cand
+             if x["_rs"] > 3 and x["_amt"] >= 2000 and x["_rev"] > 10
+             and x["_mk"] > 40 and x["roe"] > 15 and x["gm"] > 25]
     prev_a = (prev_day or {}).get("a", {}).get("items")
     prev_b = (prev_day or {}).get("b", {}).get("items")
-    a_items = build(a_all, prev_a)[:10]
-    b_items = build(b_all, prev_b)
-    # C版「穩健出量2.5」：同A版前10檔＋寬限延抱。入選價沿用前一日C版
-    # （舊資料無C版時用前一日A版收盤近似，單日漲幅不可能>20%不會誤觸發）。
-    prev_c = (prev_day or {}).get("c", {}).get("items") or prev_a or []
-    prev_c_map = {x["code"]: x for x in prev_c}
-    c_items, a_codes = [], {x["code"] for x in a_items}
-    for x in a_items:
-        y = dict(x)
-        p = prev_c_map.get(y["code"])
-        if p and not p.get("grace"):
-            y["entryClose"] = p.get("entryClose") or p["close"]
-            y["entryDate"] = p.get("entryDate") or (prev_day or {}).get("date")
-            mark_signal(y, p, (prev_day or {}).get("date"), iso)
-        else:
-            y["entryClose"], y["entryDate"] = y["close"], iso
-        y["gainPct"] = round((y["close"] / y["entryClose"] - 1) * 100, 2)
-        y["grace"] = False
-        y["graceDays"] = 0
-        c_items.append(y)
-    grace = []
-    for p in prev_c:
-        code = p["code"]
-        if code in a_codes:
-            continue
-        s = state["stocks"].get(code)
-        if not s or not s[2]:
-            continue
-        entry = p.get("entryClose") or p["close"]
-        gain = (s[2][-1] / entry - 1) * 100
-        if p.get("grace"):
-            if p.get("graceDays", 0) >= 60:
-                continue
-            days = p.get("graceDays", 0) + 1
-        elif gain > 20:
-            days = 1
-        else:
-            continue
-        y = dict(p)
-        y.update({"name": s[0], "market": s[1], "close": s[2][-1],
-                  "changePct": s[6], "volumeLots": s[7],
-                  "entryClose": entry, "gainPct": round(gain, 2),
-                  "grace": True, "graceDays": days, "extend": False})
-        if not y.get("signalDate"):
-            y["signalDate"] = y.get("entryDate") or (prev_day or {}).get("date")
-            y["signalApprox"] = True
-        grace.append(y)
-    grace.sort(key=lambda x: -x["gainPct"])
-    # Q版「品質趨勢2.6」
+    prev_c_items = (prev_day or {}).get("c", {}).get("items")
+    b_items = build(b_all, prev_b,
+                    [("_rs", 2), ("_rev", 2), ("_vr", 1), ("_mk", 1)])[:15]
+    a_items = build(a_all, prev_a,
+                    [("_rs", 2), ("_rev", 2), ("_mk", 2)])[:12]
+    c_items = build(c_all, prev_c_items,
+                    [("_rs", 2), ("_rev", 2), ("_mk", 2)])[:10]
+    for x in c_items:  # 無寬限版：保留欄位相容頁面，恆非寬限
+        x["grace"] = False
+        x["graceDays"] = 0
+    # Q版「品質趨勢opt」：營收>7.5%、品質分≥5、毛利率>15%、TREND、
+    # 月K>60、VR5>1.0、RS>0；排序 營收+ROA+毛利改善+FCF/資產+品質分x2 前15
     q_cand = []
     for code, s in state["stocks"].items():
         name, market, closes, vols, amts, months, chg, vol = s[:8]
-        if len(closes) < 60:
+        if len(closes) < 61 or len(vols) < 20 or tx_ret60 is None:
             continue
         close = closes[-1]
         if not (close > sum(closes[-20:]) / 20 and sum(closes[-20:]) / 20 > sum(closes[-60:]) / 60):
+            continue
+        rs_pp = (close / closes[-61] - 1 - tx_ret60) * 100
+        if rs_pp <= 0:
+            continue
+        vol20 = sum(vols[-20:]) / 20
+        vr5 = (sum(vols[-5:]) / 5) / vol20 if vol20 else 0
+        if vr5 <= 1.0:
             continue
         rev_yoy = rev.get(code)
         if rev_yoy is None or rev_yoy <= 7.5:
             continue
         qq = (qual or {}).get(code)
-        if not qq or qq[0] < 6 or qq[4] is None or qq[4] <= 20:
+        if not qq or qq[0] < 5 or qq[4] is None or qq[4] <= 15:
             continue
         mk = month_k(months, cur_ym)
-        if mk is None or mk <= 40:
+        if mk is None or mk <= 60:
             continue
         roe = fin.get(code, [None, None])[0]
+        amt20 = sum(amts[-20:]) / 20 if len(amts) >= 20 else None  # 萬元，僅顯示/聯集
         q_cand.append({
             "code": code, "name": name, "market": market, "close": close,
             "changePct": chg, "volumeLots": vol,
+            "rsPp": round(rs_pp, 2), "volRatio5": round(vr5, 2),
+            "amt20Yi": round(amt20 / 10000, 2) if amt20 is not None else None,
             "revYoy": round(rev_yoy, 2), "qualScore": qq[0],
             "roaTtm": qq[1], "gmImp": qq[2], "ocfA": qq[3], "gm": qq[4],
             "roe": roe, "monthK": round(mk, 1),
@@ -923,9 +932,12 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
             "_ocf": qq[3] if qq[3] is not None else -1e9, "_qs": qq[0],
         })
     if q_cand:
-        ranks = [pct_ranks([x[k] for x in q_cand]) for k in ("_rev", "_roa", "_gmi", "_ocf", "_qs")]
+        specs = [("_rev", 1), ("_roa", 1), ("_gmi", 1), ("_ocf", 1), ("_qs", 2)]
+        ranks = {k: pct_ranks([x[k] for x in q_cand]) for k, _w in specs}
         for i, x in enumerate(q_cand):
-            x["score"] = round(sum(r[i] for r in ranks) / 5 * 100, 1)
+            x["score"] = round(
+                sum(w * ranks[k][i] for k, w in specs)
+                / sum(w for _k, w in specs) * 100, 1)
     prev_qmap = {x["code"]: x for x in ((prev_day or {}).get("q", {}) or {}).get("items", [])}
     for x in q_cand:
         mark_signal(x, prev_qmap.get(x["code"]), (prev_day or {}).get("date"), iso)
@@ -1120,6 +1132,10 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
     t_ready = sum(1 for s in state["stocks"].values()
                   if len(s) >= 9 and len([w for w in s[8] if w[0] < cur_wk]) >= 21)
     weeks_ready = sum(1 for s in state["stocks"].values() if len(s) >= 9 and len(s[8]) >= 61)
+    u_items, u_total = union_items(
+        b_items, q_cand[:15],
+        ((prev_day or {}).get("u", {}) or {}).get("items"),
+        (prev_day or {}).get("date"), iso)
     tx_vals = [v for v in taiex if v]
     tx_ma60 = sum(tx_vals[-60:]) / 60 if len(tx_vals) >= 60 else None
     return {
@@ -1129,13 +1145,10 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
         "taiexBelowMa60": bool(tx_ma60 and tx_vals and tx_vals[-1] < tx_ma60),
         "a": {"qualCount": len(a_all), "items": a_items},
         "b": {"qualCount": len(b_all), "items": b_items},
-        "c": {"qualCount": len(a_all), "graceCount": len(grace),
-              "items": c_items + grace},
+        "c": {"qualCount": len(c_all), "graceCount": 0,
+              "items": c_items},
         "q": {"qualCount": len(q_cand), "items": q_cand[:15]},
-        "u": {"qualCount": len(union_items(b_items, q_cand[:15])),
-              "items": union_items(b_items, q_cand[:15],
-                                   ((prev_day or {}).get("u", {}) or {}).get("items"),
-                                   (prev_day or {}).get("date"), iso)},
+        "u": {"qualCount": u_total, "items": u_items},
         "w": {"qualCount": len(w_cand), "seasonOn": season_on,
               "items": w_cand[:10]},
         "k": {"qualCount": len(k_cand), "items": k_cand[:10],
@@ -1301,18 +1314,20 @@ def main(now=None):
             earlier = [x for x in sorted(days) if x < k]
             if earlier:
                 prev_u = (days[earlier[-1]].get("u") or {}).get("items")
-            items = union_items(d["b"]["items"], d["q"]["items"], prev_u,
-                                days[earlier[-1]]["date"] if earlier else None, k)
-            d["u"] = {"qualCount": len(items), "items": items}
+            items, u_total = union_items(
+                d["b"]["items"], d["q"]["items"], prev_u,
+                days[earlier[-1]]["date"] if earlier else None, k)
+            d["u"] = {"qualCount": u_total, "items": items}
     recent = [days[k] for k in sorted(days)][-10:]
     recent.reverse()
     save("ROBUSTSCAN.json", {"date": state["date"], "days": recent})
     today = recent[0]
     print(f"robust scan date={state['date']} fetched={len(fetched)} "
-          f"A qual={today['a']['qualCount']} top10={[p['code'] for p in today['a']['items']]} "
-          f"B={len(today['b']['items'])} {[p['code'] for p in today['b']['items']]} "
-          f"C={[p['code'] for p in today['c']['items']]} grace={today['c']['graceCount']} "
+          f"A qual={today['a']['qualCount']} top12={[p['code'] for p in today['a']['items']]} "
+          f"B qual={today['b']['qualCount']} top15={[p['code'] for p in today['b']['items']]} "
+          f"C qual={today['c']['qualCount']} top10={[p['code'] for p in today['c']['items']]} grace={today['c']['graceCount']} "
           f"Q qual={today['q']['qualCount']} top15={[p['code'] for p in today['q']['items']]} "
+          f"U qual={today['u']['qualCount']} top15={[p['code'] for p in today['u']['items']]} "
           f"T qual={today['t']['qualCount']} top20={[p['code'] for p in today['t']['items']]} "
           f"O qual={today['o']['qualCount']} top8={[p['code'] for p in today['o']['items']]} "
           f"revYm={fund.get('revYm')} fin={fund.get('finQuarter')}")

@@ -1,10 +1,18 @@
 #!/usr/bin/env python3
-"""MACD突破掃描（2026-12-15 篩出凌網 5212 的原策略，2026-12-24 回復）。
+"""MACD突破掃描（優化版・勝率優先，2026-12-26 統一口徑優化決選）。
 
 條件同日成立：MACD(12,26,9) 柱由負翻正、收盤突破前20日最高收盤、
 成交量 > 前20日均量 1.2 倍、成交量 ≥500 張、股價 ≥50 元，
-掃全上市上櫃四位代號普通股（不含 00 開頭 ETF）。
+且近1月營收 YoY > 20%，掃全上市上櫃四位代號普通股（不含 00 開頭 ETF）。
+入選依突破幅度（breakoutPct）由高至低排序。
+回測口徑：持有60日、無停損、突破幅度排序、槽位10；勝率50.8%／
+盈虧比2.08／年化+28.9%／回撤-39.3%／413筆（2016-2026、次日收盤進場、
+成本0.585%、倖存者偏差）。
 資料：證交所 MI_INDEX 與櫃買上櫃日報表盤後行情，19:45 full 模式滾動；
+營收 YoY 取證交所/櫃買 openapi 最新月營收。營收是必要條件：抓不到時
+不產生新入選、不推進狀態（保留前值下次重試），不用無營收版冒充。
+注意：歷史補抓多日時，openapi 只有最新月營收，各補抓日一律以最新月
+YoY 近似，非該日當時已知營收；首次暖機期入選同理。
 狀態存 data/MACDSTATE.json（EMA/DEA/近20日收盤與量），增量只抓缺少交易日，
 首次建立往回抓約 200 個曆日暖機。結果存 data/MACDSCAN.json 近10日。
 抓不到就保留前值，不假造。
@@ -101,8 +109,29 @@ def fetch_day(ds):
     return rows
 
 
-def apply_day(state, iso, rows):
-    """推進一日狀態，回傳當日入選清單。state: {code:[name,market,ema12,ema26,dea,hist,closes,vols,count]}"""
+def fetch_revenue():
+    """({code: yoyPct}, 資料年月字串)。證交所/櫃買 openapi 最新月營收，
+    同 robust_update.py fetch_revenue 的兩個 URL 與欄位。覆蓋不足視為失敗。"""
+    out, ym = {}, None
+    for url in ["https://openapi.twse.com.tw/v1/opendata/t187ap05_L",
+                "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O"]:
+        data = http_json(url)
+        for r in data:
+            code = r.get("公司代號", "")
+            if is_stock(code):
+                out[code] = num(r.get("營業收入-去年同月增減(%)"))
+                ym = r.get("資料年月") or ym
+    if len(out) < 1000:
+        raise RuntimeError(f"revenue coverage {len(out)}")
+    return out, ym
+
+
+def apply_day(state, iso, rows, rev=None):
+    """推進一日狀態，回傳當日入選清單（依 breakoutPct 由高至低）。
+    state: {code:[name,market,ema12,ema26,dea,hist,closes,vols,count]}
+    rev: {code: 近1月營收YoY%}，必要條件 revYoy>20；rev 為 None 或
+    該股無營收資料時不入選（狀態照常推進）。"""
+    rev = rev or {}
     picks = []
     for code, (name, market, close, chg, vol) in rows.items():
         s = state.get(code)
@@ -115,20 +144,23 @@ def apply_day(state, iso, rows):
         dif = e12 - e26
         dea = dea + (dif - dea) * 2 / 10
         new_hist = dif - dea
+        rev_yoy = rev.get(code)
         if (count >= 40 and len(closes) >= 20 and hist <= 0 < new_hist
                 and close > max(closes[-20:])
                 and vol > 1.2 * (sum(vols[-20:]) / 20)
-                and vol >= 500 and close >= 50):
+                and vol >= 500 and close >= 50
+                and rev_yoy is not None and rev_yoy > 20):
             picks.append({
                 "code": code, "name": name, "market": market, "close": close,
                 "changePct": chg, "volumeLots": vol,
                 "volRatio": round(vol / (sum(vols[-20:]) / 20), 2),
                 "breakoutPct": round((close / max(closes[-20:]) - 1) * 100, 2),
                 "macdHist": round(new_hist, 3),
+                "revYoy": round(rev_yoy, 2),
             })
         state[code] = [name, market, e12, e26, dea, new_hist,
                        (closes + [close])[-20:], (vols + [vol])[-20:], count + 1]
-    picks.sort(key=lambda x: -x["volRatio"])
+    picks.sort(key=lambda x: -x["breakoutPct"])
     return picks
 
 
@@ -163,6 +195,7 @@ def main(now=None):
         with ThreadPoolExecutor(max_workers=8) as ex:
             list(ex.map(_fetch, todo))
     fetched = []
+    rev = None  # 營收 YoY，首個有行情的交易日才抓；補抓多日共用最新月近似
     d = start
     while d <= end:
         if d.weekday() < 5 and not (d == end and now.hour < 15):
@@ -174,7 +207,18 @@ def main(now=None):
                     print(f"MACD fetch {iso} failed: {e}")
                     rows = None
                 if rows:
-                    picks = apply_day(state, iso, rows)
+                    if rev is None:
+                        try:
+                            rev, rev_ym = fetch_revenue()
+                            print(f"MACD revenue ym={rev_ym} coverage={len(rev)}")
+                        except Exception as e:
+                            # 營收是必要條件：抓不到不產生新入選、不推進狀態，
+                            # 保留前值下次重試，不用無營收版冒充。
+                            print(f"MACD revenue fetch failed, keep previous "
+                                  f"state/scan, no new picks: {e}")
+                            return {"date": state_date, "fetched": [],
+                                    "error": f"revenue: {e}"}
+                    picks = apply_day(state, iso, rows, rev)
                     days[iso] = {"date": iso, "universeCount": len(rows),
                                  "items": picks}
                     state_date = iso
