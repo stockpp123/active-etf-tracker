@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
 """穩健出量 A/B/C 三版＋品質趨勢＋綜合聯集（2026-12-26 統一口徑優化版 opt，
-取代舊條件）＋旺季品質＋週K突破＋月強週量3.0＋月強優化版 掃描（19:45 full 滾動）。
-W/K/T/O 四版條件不變（見各段註解）。
+取代舊條件）＋旺季品質＋週K突破＋月強週量3.0＋月強優化版＋月強三率版
+掃描（19:45 full 滾動）。W/K/T/O 四版條件不變（見各段註解）。
+X版「月強三率版」（2026-12-26 加入）：月K（上一完整月、還原價）>65、
+  月MA6乖離+2~10%、120日報酬>+20%、20日均成交金額≥500萬元；
+  否決三率全降（毛利率/營益率/淨利率 TTM 年增全<0 才排除，沒財報
+  數據不擋）；依月K排序挑前8檔。回測（2016-2026、今日1,988檔＋
+  2016後下市148檔真實價格納入、永遠排序、訊號次日收盤進場、
+  停損-5%、移動停利20%、抱30日仍虧出場、最長抱60日、每日最多
+  新進2檔、最多8檔、大盤≤MA60不新進場、成本0.585%）：
+  勝率37.83%/盈虧比4.52/年化+28.50%/回撤-19.51%/497筆。
+  約60種基本面濾網挑選含過度配適，年化打折；頁面只列訊號，
+  不追蹤停損/移動停利/到期出場。
 
 共同定義：TREND＝收盤>MA20 且 MA20>MA60；RS＝個股60日報酬−大盤60日報酬（pp）；
 VR5＝5日均量÷20日均量；月K＝上一個完成月的月K（9,3,3）；營收＝近1月營收YoY；
@@ -175,7 +185,7 @@ def apply_day(state, iso, rows, taiex):
         if len(s) < 9:
             s.append([])
         s[0], s[1], s[6], s[7] = name, market, chg, vol
-        s[2] = (s[2] + [close])[-61:]
+        s[2] = (s[2] + [close])[-121:]
         s[3] = (s[3] + [vol])[-20:]
         s[4] = (s[4] + [amt])[-20:]
         months = s[5]
@@ -234,7 +244,7 @@ def seed_from_local(state, base):
         if len(rows) < 200:
             continue
         rows.sort()
-        closes = [r[1] for r in rows][-61:]
+        closes = [r[1] for r in rows][-121:]
         months = {}
         for d, c, h, l, v, a in rows:
             k = f"{d.year}{d.month:02d}"
@@ -359,9 +369,12 @@ def prev_q(y, q, n=1):
 
 
 def fetch_financials(today):
-    """{code:[roePct, gmPct]}, 季別字串。ROE近四季、毛利率單季。"""
+    """{code:[roePct, gmPct, gmImpPp, omImpPp, nmImpPp]}, 季別字串。
+    ROE近四季、毛利率單季；三率改善＝毛利率/營益率/淨利率 TTM
+    與去年同季 TTM 的百分點差（月強三率版否決用，沒數據為 None）。"""
     y, q = known_quarter(today)
-    quarters = {(y, q), prev_q(y, q), (y - 1, q), (y - 1, 4), prev_q(y, q, 4)}
+    quarters = {(y, q), prev_q(y, q), (y - 1, q), (y - 1, 4), prev_q(y, q, 4),
+                (y - 2, q), (y - 2, 4)}
     inc, bs = {}, {}
     jobs = []
     for (yy, qq) in sorted(quarters):
@@ -424,11 +437,29 @@ def fetch_financials(today):
             if ttm is not None and eq and eq > 0:
                 avg = (eq + eq4) / 2 if eq4 and eq4 > 0 else eq
                 roe = ttm / avg * 100
-        if roe is not None or gm is not None:
+        def ttm(yy, names):
+            if q == 4:
+                return cum((yy, 4), code, names)
+            a = cum((yy, q), code, names)
+            b = cum((yy - 1, 4), code, names)
+            c = cum((yy - 1, q), code, names)
+            return a + b - c if None not in (a, b, c) else None
+        imps = []
+        for names in (["營業毛利（毛損）淨額", "營業毛利（毛損）"],
+                      ["營業利益（損失）", "營業利益"],
+                      ["本期淨利（損）", "本期稅後淨利（淨損）", "本期淨利（淨損）"]):
+            cur_v, cur_r = ttm(y, names), ttm(y, ["營業收入"])
+            old_v, old_r = ttm(y - 1, names), ttm(y - 1, ["營業收入"])
+            if None not in (cur_v, old_v) and cur_r and cur_r > 0 and old_r and old_r > 0:
+                imps.append(round((cur_v / cur_r - old_v / old_r) * 100, 2))
+            else:
+                imps.append(None)
+        if roe is not None or gm is not None or any(v is not None for v in imps):
             out[code] = [round(roe, 2) if roe is not None else None,
-                         round(gm, 2) if gm is not None else None]
-    if len(out) < 800:
-        raise RuntimeError(f"financials coverage {len(out)}")
+                         round(gm, 2) if gm is not None else None] + imps
+    if len(out) < 800 or sum(v[2] is not None for v in out.values()) < 700:
+        raise RuntimeError(f"financials coverage {len(out)} "
+                           f"gmImp={sum(v[2] is not None for v in out.values())}")
     return out, f"{y}Q{q}"
 
 
@@ -735,7 +766,7 @@ def optimized_candidates(state, iso, rev, fin, mk_floor=55):
         bias6 = done_m[-1][3] / ma6 - 1
         if not (0 < bias6 < 0.10):
             continue
-        roe, gm = fin.get(code, [None, None])
+        roe, gm = (fin.get(code) or [None, None])[:2]
         cand.append({
             "code": code, "name": name, "market": market, "close": close,
             "changePct": chg, "volumeLots": vol,
@@ -805,6 +836,77 @@ def optimized_part(state, iso, rev, fin, prev_day, adj_mk=None):
     return {"qualCount": len(out), "items": out[:8], "pending": ready < 500}
 
 
+def x_candidates(state, iso, rev, fin, mk_floor=55):
+    """X版「月強三率版」候選（未還原月K>55預篩，判定用還原月K>65）：
+    月MA6乖離+2~10%、120日報酬>+20%、20日均成交金額≥500萬元。
+    三率全降否決在 x_part 套用（需還原月K先過關才計 qualCount）。"""
+    cur_ym = iso[:4] + iso[5:7]
+    cand, ready = [], 0
+    for code, s in state["stocks"].items():
+        name, market, closes, vols, amts, months, chg, vol = s[:8]
+        if len(closes) < 121 or len(amts) < 20:
+            continue
+        done_m = [m for m in months if m[0] < cur_ym]
+        if len(done_m) < 6:
+            continue
+        ready += 1
+        amt20 = sum(amts[-20:]) / 20  # 萬元
+        if amt20 < 500:
+            continue
+        if not closes[-121] or closes[-1] / closes[-121] - 1 <= 0.20:
+            continue
+        mk = month_k(months, cur_ym)
+        if mk is None or mk <= mk_floor:
+            continue
+        ma6 = sum(m[3] for m in done_m[-6:]) / 6
+        if not ma6:
+            continue
+        bias6 = done_m[-1][3] / ma6 - 1
+        if not (0.02 < bias6 < 0.10):
+            continue
+        f = fin.get(code) or [None, None, None, None, None]
+        rev_yoy = rev.get(code)
+        cand.append({
+            "code": code, "name": name, "market": market, "close": closes[-1],
+            "changePct": chg, "volumeLots": vol,
+            "revYoy": round(rev_yoy, 2) if rev_yoy is not None else None,
+            "roe": f[0], "gm": f[1],
+            "gmImpTtm": f[2] if len(f) > 2 else None,
+            "omImpTtm": f[3] if len(f) > 3 else None,
+            "nmImpTtm": f[4] if len(f) > 4 else None,
+            "monthK": round(mk, 1), "monthBias6Pct": round(bias6 * 100, 2),
+            "ret120Pct": round((closes[-1] / closes[-121] - 1) * 100, 2),
+            "amt20Yi": round(amt20 / 10000, 2), "_mk": mk,
+        })
+    return cand, ready
+
+
+def x_part(state, iso, rev, fin, prev_day, adj_mk=None):
+    cand, ready = x_candidates(state, iso, rev, fin)
+    out = []
+    for x in cand:
+        mk = (adj_mk or {}).get(x["code"], x["monthK"])
+        if mk is None or mk <= 65:
+            continue
+        imps = [x["gmImpTtm"], x["omImpTtm"], x["nmImpTtm"]]
+        if all(v is not None and v < 0 for v in imps):
+            continue  # 三率全降否決；沒財報數據不擋（回測規則）
+        x = dict(x)
+        x["monthK"] = round(mk, 1)
+        x["_mk"] = mk
+        out.append(x)
+    out.sort(key=lambda x: -x["_mk"])
+    if out:
+        ranks = pct_ranks([x["_mk"] for x in out])
+        for i, x in enumerate(out):
+            x["score"] = round(ranks[i] * 100, 1)
+    prev_map = {x["code"]: x for x in ((prev_day or {}).get("x", {}) or {}).get("items", [])}
+    for x in out:
+        mark_signal(x, prev_map.get(x["code"]), (prev_day or {}).get("date"), iso)
+        x.pop("_mk", None)
+    return {"qualCount": len(out), "items": out[:8], "pending": ready < 500}
+
+
 def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
     taiex = state.get("taiex") or []
     tx_ret60 = taiex[-1] / taiex[-61] - 1 if len(taiex) >= 61 and taiex[-61] else None
@@ -834,7 +936,7 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
         rev_yoy = rev.get(code)
         if rev_yoy is None or rev_yoy <= 7.5:  # b>7.5%、a/c>10%（另篩）
             continue
-        roe, gm = fin.get(code, [None, None])
+        roe, gm = (fin.get(code) or [None, None])[:2]
         if gm is None or gm <= 20 or roe is None:  # a/b 毛利率>20%、c>25%（另篩）
             continue
         mk = month_k(months, cur_ym)
@@ -960,7 +1062,7 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
             qq = (qual or {}).get(code)
             if not qq or qq[2] is None or qq[2] <= 0:
                 continue
-            roe, gm = fin.get(code, [None, None])
+            roe, gm = (fin.get(code) or [None, None])[:2]
             if roe is None or roe <= 10:
                 continue
             amt20 = sum(amts[-20:]) / 20
@@ -1019,7 +1121,7 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
         amt20 = sum(amts[-20:]) / 20
         if amt20 < 2000:
             continue
-        roe, gm = fin.get(code, [None, None])
+        roe, gm = (fin.get(code) or [None, None])[:2]
         mk = month_k(months, cur_ym)
         rev_yoy = rev.get(code)
         sig_week = weekly_breakout_signal_week(weeks)
@@ -1105,7 +1207,7 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
         if not wkd:
             continue
         qq = (qual or {}).get(code) or [None, None, None, None, None]
-        roe, gm = fin.get(code, [None, None])
+        roe, gm = (fin.get(code) or [None, None])[:2]
         t_cand.append({
             "code": code, "name": name, "market": market, "close": closes[-1],
             "changePct": chg, "volumeLots": vol,
@@ -1156,6 +1258,7 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
         "t": {"qualCount": len(t_cand), "items": t_cand[:20],
               "pending": t_ready < 500},
         "o": optimized_part(state, iso, rev, fin, prev_day, adj_mk),
+        "x": x_part(state, iso, rev, fin, prev_day, adj_mk),
     }
 
 
@@ -1240,6 +1343,40 @@ def main(now=None):
             if len(s) >= 9:
                 s[8] = s[8][-72:]
         print(f"robust weeks backfill done ready={sum(1 for s in state['stocks'].values() if len(s)>=9 and len(s[8])>=61)}")
+    # 月強三率版需120日報酬：state收盤不足121日時往回抓約230曆日
+    # 只補收盤序列（一次性），最後一筆須為 state 日期才取代，避免錯位
+    _ready121 = sum(1 for s in state["stocks"].values() if len(s[2]) >= 121)
+    if _ready121 < 500 and not state.get("closes121BackfillTried"):
+        state["closes121BackfillTried"] = True
+        _end = datetime.strptime(state["date"], "%Y-%m-%d").date()
+        _days = [_end - timedelta(days=i) for i in range(230, -1, -1)]
+        _days = [d for d in _days if d.weekday() < 5]
+        def _fetch3(dd):
+            try:
+                return fetch_day(dd.strftime("%Y%m%d"))
+            except Exception:
+                return None, None
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            list(ex.map(_fetch3, _days))
+        _hist = {}
+        for d in _days:
+            try:
+                rows, _tx = fetch_day(d.strftime("%Y%m%d"))
+            except Exception:
+                rows = None
+            if not rows:
+                continue
+            iso_d = d.isoformat()
+            for code, row in rows.items():
+                _hist.setdefault(code, []).append((iso_d, row[2]))
+        for code, hist in _hist.items():
+            s = state["stocks"].get(code)
+            if s is None or not hist or hist[-1][0] != state["date"]:
+                continue
+            closes = [c for _d2, c in hist][-121:]
+            if len(closes) > len(s[2]):
+                s[2] = closes
+        print(f"robust closes121 backfill done ready={sum(1 for s in state['stocks'].values() if len(s[2]) >= 121)}")
     # 基本面：營收每月、財報每季；快取在 state，過期才抓，抓不到用舊值標日期
     fund = state.get("fund") or {}
     try:
@@ -1247,13 +1384,13 @@ def main(now=None):
         fund["rev"], fund["revYm"] = rev, rev_ym
     except Exception as e:
         print(f"robust revenue failed, keep previous: {e}")
-    fin_stale = (not fund.get("fin") or
+    fin_stale = (not fund.get("fin") or fund.get("finVer") != 2 or
                  fund.get("finQuarter") != "%dQ%d" % known_quarter(now.date()) or
                  (now.date() - datetime.strptime(fund.get("finDate", "2000-01-01"), "%Y-%m-%d").date()).days > 14)
     if fin_stale:
         try:
             fin, fin_q = fetch_financials(now.date())
-            fund["fin"], fund["finQuarter"] = fin, fin_q
+            fund["fin"], fund["finQuarter"], fund["finVer"] = fin, fin_q, 2
             fund["finDate"] = now.date().isoformat()
         except Exception as e:
             print(f"robust financials failed, keep previous: {e}")
@@ -1283,6 +1420,10 @@ def main(now=None):
         if _cache.get("ym") != _cur_ym:
             _cache = {"ym": _cur_ym, "values": {}}
         _pre, _ready = optimized_candidates(state, state["date"], fund["rev"], fund["fin"])
+        _pre_x, _ready_x = x_candidates(state, state["date"], fund["rev"], fund["fin"])
+        _seen = set()
+        _pre = [x for x in _pre + _pre_x
+                if not (x["code"] in _seen or _seen.add(x["code"]))]
         for _x in _pre:
             if _x["code"] not in _cache["values"]:
                 _v = fetch_adj_month_k(_x["code"], _x["market"], _cur_ym)
@@ -1293,7 +1434,7 @@ def main(now=None):
         save("ROBUSTSTATE.json", state)
     except Exception as e:
         print(f"robust adj monthK failed, use unadjusted: {e}")
-    if state["date"] not in days or fetched or qual_updated or "w" not in days[state["date"]] or days[state["date"]].get("w", {}).get("pending") or "k" not in days[state["date"]] or days[state["date"]].get("k", {}).get("pending") or "t" not in days[state["date"]] or days[state["date"]].get("t", {}).get("pending") or "o" not in days[state["date"]] or days[state["date"]].get("o", {}).get("pending"):
+    if state["date"] not in days or fetched or qual_updated or "w" not in days[state["date"]] or days[state["date"]].get("w", {}).get("pending") or "k" not in days[state["date"]] or days[state["date"]].get("k", {}).get("pending") or "t" not in days[state["date"]] or days[state["date"]].get("t", {}).get("pending") or "o" not in days[state["date"]] or days[state["date"]].get("o", {}).get("pending") or "x" not in days[state["date"]] or days[state["date"]].get("x", {}).get("pending"):
         day = scan_day(state, state["date"], fund["rev"], fund["fin"], prev_day, fund.get("qual"), adj_mk)
         day["revYm"] = fund.get("revYm")
         day["finQuarter"] = fund.get("finQuarter")
@@ -1309,6 +1450,8 @@ def main(now=None):
             d["t"] = {"qualCount": 0, "items": [], "pending": True}
         if "o" not in d:
             d["o"] = {"qualCount": 0, "items": [], "pending": True}
+        if "x" not in d:
+            d["x"] = {"qualCount": 0, "items": [], "pending": True}
         if "u" not in d and "b" in d and "q" in d:
             prev_u = None
             earlier = [x for x in sorted(days) if x < k]
@@ -1330,13 +1473,15 @@ def main(now=None):
           f"U qual={today['u']['qualCount']} top15={[p['code'] for p in today['u']['items']]} "
           f"T qual={today['t']['qualCount']} top20={[p['code'] for p in today['t']['items']]} "
           f"O qual={today['o']['qualCount']} top8={[p['code'] for p in today['o']['items']]} "
+          f"X qual={today['x']['qualCount']} top8={[p['code'] for p in today['x']['items']]} "
           f"revYm={fund.get('revYm')} fin={fund.get('finQuarter')}")
     return {"date": state["date"], "fetched": fetched,
             "a": [p["code"] for p in today["a"]["items"]],
             "b": [p["code"] for p in today["b"]["items"]],
             "c": [p["code"] for p in today["c"]["items"]],
             "q": [p["code"] for p in today["q"]["items"]],
-            "o": [p["code"] for p in today["o"]["items"]]}
+            "o": [p["code"] for p in today["o"]["items"]],
+            "x": [p["code"] for p in today["x"]["items"]]}
 
 
 if __name__ == "__main__":
