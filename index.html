@@ -2154,13 +2154,13 @@ function weightChgSection(){
   }else if(state.wchgSignalOnly){
     h+=sigRows.length?sigRows.map(function(r,i){return row(r,i+1)}).join(""):'<div class="wchg-mid">目前沒有符合訊號的股票</div>';
   }else if(state.wchgExpand||rows.length<=32){
-    h+=rows.map(row).join("");
+    h+=rows.map(function(r,i){return row(r,i+1)}).join("");
     if(rows.length>32)h+='<div class="wchg-mid" data-wchgtoggle="1">收合（只看前後各15檔）</div>';
   }else{
     var top=rows.slice(0,15),bottom=rows.slice(-15),mid=rows.length-30;
-    h+=top.map(row).join("");
+    h+=top.map(function(r,i){return row(r,i+1)}).join("");
     h+='<div class="wchg-mid" data-wchgtoggle="1">…中間 '+mid+' 檔…（點此展開全部 '+rows.length+' 檔）</div>';
-    h+=bottom.map(row).join("");
+    h+=bottom.map(function(r,i){return row(r,rows.length-15+i+1)}).join("");
   }
   h+='</div>';
   h+=plain("紅條向右＝這檔今天占全市場成交值的比重比近20日平均高（資金流入），綠條向左＝比重變低（資金流出），右欄為 pp 變化與該股當日漲跌%（紅漲綠跌）。占比變高不代表股價上漲，只代表今天的成交熱度相對過去20日集中到這檔。綜合買進評分與訊號為成交值占比統計的量化排序，不是投資建議；回測顯示60日小贏基準、5日為負，且有倖存者偏差。點任一檔進個股頁。");
