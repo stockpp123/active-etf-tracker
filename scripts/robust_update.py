@@ -4,13 +4,13 @@
 掃描（19:45 full 滾動）。W/K/T/O 四版條件不變（見各段註解）。
 X版「月強三率版」（2026-12-26 加入，同日改月K>60＋沒三率數據不入選）：
   月K（上一完整月、還原價）>60、
-  月MA6乖離+2~10%、120日報酬>+20%、20日均成交金額≥500萬元；
+  月MA6乖離+2~10%、120日報酬>+15%、20日均成交金額≥500萬元；
   三率數據須齊全（毛利率/營益率/淨利率 TTM 年增任一缺失不入選），
   且三率全<0 否決；依月K排序挑前8檔。回測（2016-2026、今日1,988檔＋
   2016後下市148檔真實價格納入、永遠排序、訊號次日收盤進場、
   停損-5%、移動停利20%、抱30日仍虧出場、最長抱60日、每日最多
   新進2檔、最多8檔、大盤≤MA60不新進場、成本0.585%）：
-  勝率31.52%/盈虧比4.33/年化+19.78%/回撤-33.81%/552筆
+  勝率37.76%/盈虧比3.90/年化+22.48%/回撤-22.96%/490筆（2026-12-26再優化120日門檻+20%→+15%；原31.52%/4.33/+19.78%/-33.81%/552筆）
   （原月K>65＋沒數據不擋為37.83%/4.52/+28.50%/-19.51%/497筆；
   回測財報覆蓋率僅約73%，沒數據要擋在回測擋掉大量數據缺口與下市股，
   網頁端三率覆蓋率約93%，實際影響應小於回測顯示）。
@@ -22,16 +22,16 @@ VR5＝5日均量÷20日均量；月K＝上一個完成月的月K（9,3,3）；�
 品質分＝品質8項（ROA>0、ROA連2季成長、營業現金流>0、非流動負債<近3季平均、
 流動比>近5季平均、毛利率>近5季平均、資產週轉>近2季平均、近4季平均自由現金流>0）。
 排序分數皆為候選池內百分位加權（滿分100），永遠排序取前N。
-B版「穩健出量高勝率opt」：TREND、RS>0、20日均成交金額≥1,000萬元、VR5>1.0、
+B版「穩健出量高勝率opt」：TREND、RS>0、20日均成交金額≥1,000萬元、VR5>0.9、
   營收>7.5%、月K>60、ROE（近四季）>8%、毛利率（單季）>20%；
   排序 RSx2＋營收x2＋出量＋月K，取前15檔。
-A版「穩健出量2.2opt」：TREND、RS>0、成交≥1,000萬元、VR5>1.0、營收>10%、
+A版「穩健出量2.2opt」：TREND、RS>0、成交≥500萬元、VR5>1.0、營收>10%、
   月K>40、ROE>10%、毛利率>20%、品質分≥6；排序 RSx2＋營收x2＋月Kx2，取前12檔。
 C版「穩健出量2.5opt（無寬限）」：TREND、RS>3pp、成交≥2,000萬元、VR5>1.0、
-  營收>10%、月K>40、ROE>15%、毛利率>25%；排序同A版，取前10檔。
+  營收>15%、月K>40、ROE>15%、毛利率>25%；排序同A版，取前10檔。
   已移除舊版寬限延抱（掉出名單續列）邏輯，graceCount 恆為0。
-Q版「品質趨勢opt」：營收>7.5%、品質分≥5、毛利率>15%、TREND、月K>60、
-  VR5>1.0、RS>0；排序 營收＋ROA_TTM＋毛利改善＋FCF÷資產＋品質分x2，取前15檔。
+Q版「品質趨勢opt」：營收>7.5%、品質分≥5、毛利率>20%、TREND、月K>60、
+  VR5>1.0、RS>0；排序 營收＋ROA_TTM＋毛利改善＋FCF÷資產＋品質分x2，取前12檔。
   注意：整批資本支出資料不可得，每日掃描FCF以營業現金流（MOPS t163sb20）
   近似，與回測FCF口徑略有差異；毛利改善亦為掃描端近似定義。
 U版「綜合聯集opt」：B版入選 ∪ Q版入選，再以 營收x2＋RS＋月K＋品質分＋ROA
@@ -42,14 +42,14 @@ U版「綜合聯集opt」：B版入選 ∪ Q版入選，再以 營收x2＋RS＋�
 回測（2026-12-26 統一口徑：2016-2026全上市櫃、訊號次日收盤進場、60日再平衡、
 永遠排序取前N、延抱合併計筆、大盤<MA60曝險減半、成本0.585%；
 勝率/盈虧比/年化/回撤）：
-  B 高勝率opt 49.32%/2.19/+25.98%/-30.93%（約12.6檔）；
-  A 2.2opt    48.00%/2.15/+35.58%/-29.69%（約7.6檔）；
-  C 2.5opt    50.34%/2.39/+26.21%/-33.42%（約7.6檔，無寬限）；
-  Q 品質opt   53.08%/2.16/+32.46%/-27.65%（約12.7檔）；
-  U 聯集opt   52.08%/2.06/+28.58%/-28.17%（約13.7檔，cap15）。
+  B 高勝率opt 50.09%/2.34/+29.71%/-32.94%（約13.3檔，VR5>0.9）；
+  A 2.2opt    48.38%/2.16/+36.08%/-29.69%（約7.8檔，成交≥500萬）；
+  C 2.5opt    49.82%/2.48/+28.47%/-32.36%（約7.1檔，無寬限、營收>15%，降權）；
+  Q 品質opt   54.07%/2.18/+36.26%/-30.19%（約10.2檔，毛利率>20%＋top12）；
+  U 聯集opt   51.37%/2.13/+30.30%/-30.16%（約13.7檔，cap15，成分同步）。
   今日名單回溯有倖存者偏差（下市股不在名單），年化系統性高估；
   且經24,000組搜尋挑選，含過度配適。六個再平衡 offset 平均年化明顯較低
-  （約 B+20.8%/A+21.4%/C+17.8%/Q+24.8%/U+22.9%）、最差回撤約-42%~-53%，
+  （約 B+21.7%/A+21.7%/C+20.4%/Q+26.3%/U+23.5%）、最差回撤約-42%~-53%，
   頭條數字為錨點0結果，倉位規劃應以 offset 區間為準。
 資料：證交所 MI_INDEX＋櫃買上櫃日報表（價格/量/成交金額/加權指數）、
 證交所/櫃買 openapi 月營收、公開資訊觀測站 MOPS 逐季損益/資產負債表
@@ -730,12 +730,12 @@ def union_items(b_items, q_items, prev_u=None, prev_date=None, iso=None):
 
 
 def optimized_candidates(state, iso, rev, fin, mk_floor=55):
-    """O版「月強優化版」：月K>70、月MA6乖離0~10%、近1月營收YoY>10%、
+    """O版「月強優化版」：月K>70、月MA6乖離+2~8%、近1月營收YoY>10%、
     日趨勢（收盤>MA20>MA60）、20日均成交金額≥2,000萬元，候選依營收YoY
     由高至低挑前8檔。月K與月MA6乖離只用上一完整月（同回測）。
     回測（2016-2026、訊號次日收盤進場、收盤虧損3.5%停損、移動停利30%、
-    抱60日、大盤<MA60不新進場、成本0.585%）：勝率42.9%/盈虧比4.00/
-    年化+31.8%/回撤-14.5%/485筆；20年年化+21.7%/回撤-16.1%。
+    抱60日、大盤<MA60不新進場、成本0.585%）：勝率38.94%/盈虧比4.21/
+    年化+28.47%/回撤-17.63%/511筆（乖離+2~8%再優化；原0~10%永遠排序35.7%/4.05/+24.0%/-22.6%）。
     參數搜尋挑選且鄰域跳動、倖存者偏差，年化應打折。每日掃描只列
     選股訊號，不追蹤停損/移動停利/持有到期出場。回測月K為還原價，
     未還原月K僅作預篩（>55），候選再以 Yahoo 還原月K判定 >70。"""
@@ -768,7 +768,7 @@ def optimized_candidates(state, iso, rev, fin, mk_floor=55):
         if not ma6:
             continue
         bias6 = done_m[-1][3] / ma6 - 1
-        if not (0 < bias6 < 0.10):
+        if not (0.02 < bias6 < 0.08):
             continue
         roe, gm = (fin.get(code) or [None, None])[:2]
         cand.append({
@@ -842,7 +842,7 @@ def optimized_part(state, iso, rev, fin, prev_day, adj_mk=None):
 
 def x_candidates(state, iso, rev, fin, mk_floor=50):
     """X版「月強三率版」候選（未還原月K>50預篩，判定用還原月K>60）：
-    月MA6乖離+2~10%、120日報酬>+20%、20日均成交金額≥500萬元。
+    月MA6乖離+2~10%、120日報酬>+15%、20日均成交金額≥500萬元。
     三率全降否決在 x_part 套用（需還原月K先過關才計 qualCount）。"""
     cur_ym = iso[:4] + iso[5:7]
     cand, ready = [], 0
@@ -857,7 +857,7 @@ def x_candidates(state, iso, rev, fin, mk_floor=50):
         amt20 = sum(amts[-20:]) / 20  # 萬元
         if amt20 < 500:
             continue
-        if not closes[-121] or closes[-1] / closes[-121] - 1 <= 0.20:
+        if not closes[-121] or closes[-1] / closes[-121] - 1 <= 0.15:
             continue
         mk = month_k(months, cur_ym)
         if mk is None or mk <= mk_floor:
@@ -913,7 +913,7 @@ def x_part(state, iso, rev, fin, prev_day, adj_mk=None):
     return {"qualCount": len(out), "items": out[:8], "pending": ready < 500}
 
 
-def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
+def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None, rev_hist=None, rev_ym=None):
     taiex = state.get("taiex") or []
     tx_ret60 = taiex[-1] / taiex[-61] - 1 if len(taiex) >= 61 and taiex[-61] else None
     cur_ym = iso[:4] + iso[5:7]
@@ -931,13 +931,13 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
         rs_pp = (ret60 - tx_ret60) * 100
         if rs_pp <= 0:
             continue
-        amt20 = sum(amts[-20:]) / 20  # 萬元（a/b≥1,000萬、c≥2,000萬，c 另篩）
-        if amt20 < 1000:
+        amt20 = sum(amts[-20:]) / 20  # 萬元（a≥500萬、b≥1,000萬、c≥2,000萬，另篩）
+        if amt20 < 500:
             continue
         vol5 = sum(vols[-5:]) / 5
         vol20 = sum(vols[-20:]) / 20
         vr5 = vol5 / vol20 if vol20 else 0
-        if vr5 <= 1.0:
+        if vr5 <= 0.9:  # b>0.9、a/c>1.0（另篩）
             continue
         rev_yoy = rev.get(code)
         if rev_yoy is None or rev_yoy <= 7.5:  # b>7.5%、a/c>10%（另篩）
@@ -980,12 +980,12 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
 
     # 2026-12-26 統一口徑優化版（見檔頭）：b 高勝率opt / a 2.2opt / c 2.5opt無寬限
     b_all = [dict(x) for x in cand
-             if x["_mk"] > 60 and x["roe"] > 8]
+             if x["_amt"] >= 1000 and x["_mk"] > 60 and x["roe"] > 8]
     a_all = [dict(x) for x in cand
-             if x["_rev"] > 10 and x["_mk"] > 40 and x["roe"] > 10
+             if x["_vr"] > 1.0 and x["_rev"] > 10 and x["_mk"] > 40 and x["roe"] > 10
              and x["qualScore"] is not None and x["qualScore"] >= 6]
     c_all = [dict(x) for x in cand
-             if x["_rs"] > 3 and x["_amt"] >= 2000 and x["_rev"] > 10
+             if x["_vr"] > 1.0 and x["_rs"] > 3 and x["_amt"] >= 2000 and x["_rev"] > 15
              and x["_mk"] > 40 and x["roe"] > 15 and x["gm"] > 25]
     prev_a = (prev_day or {}).get("a", {}).get("items")
     prev_b = (prev_day or {}).get("b", {}).get("items")
@@ -1000,7 +1000,7 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
         x["grace"] = False
         x["graceDays"] = 0
     # Q版「品質趨勢opt」：營收>7.5%、品質分≥5、毛利率>15%、TREND、
-    # 月K>60、VR5>1.0、RS>0；排序 營收+ROA+毛利改善+FCF/資產+品質分x2 前15
+    # 月K>60、VR5>1.0、RS>0；排序 營收+ROA+毛利改善+FCF/資產+品質分x2 前12（毛利率>20%）
     q_cand = []
     for code, s in state["stocks"].items():
         name, market, closes, vols, amts, months, chg, vol = s[:8]
@@ -1020,7 +1020,7 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
         if rev_yoy is None or rev_yoy <= 7.5:
             continue
         qq = (qual or {}).get(code)
-        if not qq or qq[0] < 5 or qq[4] is None or qq[4] <= 15:
+        if not qq or qq[0] < 5 or qq[4] is None or qq[4] <= 20:
             continue
         mk = month_k(months, cur_ym)
         if mk is None or mk <= 60:
@@ -1054,10 +1054,10 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
     q_cand.sort(key=lambda x: -x["score"])
     # W版「旺季品質」：只在11-2月進場，其餘月份空手（季節性）；
     # 毛利率改善>0（最新單季毛利率高於前4季平均，qual[2]）、ROE>10%、
-    # 20日均成交金額≥1,000萬元（回測流動性底線），趨勢效率+毛利改善
-    # 百分位排序挑前10（回測排序為趨勢效率+營收加速，每日掃描無營收
-    # 歷史以毛利改善近似，頁面標明）。回測勝率60.1%/盈虧比2.90/
-    # 年化+16.9%/回撤-18.3%（含空手期；30,000策略搜尋挑選，過度配適）。
+    # 20日均成交金額≥1,000萬元，趨勢效率+營收加速（近1月YoY減2個月前
+    # YoY，rev_hist 月快照）百分位排序挑前8；營收歷史不足時以毛利改善
+    # 近似並標 revAccApprox（過渡期，頁面標明）。回測 top8 勝率65.5%/
+    # 盈虧比3.34/年化+21.5%/回撤-18.0%/110筆（錨點偏移平均年化約+12.1%）。
     season_on = int(iso[5:7]) in (11, 12, 1, 2)
     w_cand = []
     if season_on:
@@ -1079,31 +1079,39 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
             er = abs(closes[-1] / closes[-61] - 1) / denom if denom else 0
             mk = month_k(months, cur_ym)
             rev_yoy = rev.get(code)
+            rev_acc = None
+            if rev_hist and rev_ym and rev_yoy is not None:
+                _y, _m = int(str(rev_ym)[:3]) + 1911, int(str(rev_ym)[3:5])
+                _m2 = _m - 2; _y2 = _y
+                if _m2 < 1: _m2 += 12; _y2 -= 1
+                _prev = (rev_hist.get(f"{_y2-1911}{_m2:02d}") or {}).get(code)
+                if _prev is not None:
+                    rev_acc = rev_yoy - _prev
             w_cand.append({
                 "code": code, "name": name, "market": market, "close": closes[-1],
                 "changePct": chg, "volumeLots": vol,
                 "revYoy": round(rev_yoy, 2) if rev_yoy is not None else None,
                 "roe": roe, "gm": gm, "gmImp": qq[2], "er60": round(er, 3),
                 "monthK": round(mk, 1) if mk is not None else None,
-                "amt20Yi": round(amt20 / 10000, 2), "_er": er, "_gmi": qq[2],
+                "amt20Yi": round(amt20 / 10000, 2), "revAcc": round(rev_acc, 2) if rev_acc is not None else None, "_er": er, "_gmi": qq[2], "_ra": rev_acc if rev_acc is not None else qq[2],
             })
         if w_cand:
             r_er = pct_ranks([x["_er"] for x in w_cand])
-            r_gmi = pct_ranks([x["_gmi"] for x in w_cand])
+            r_ra = pct_ranks([x["_ra"] for x in w_cand])
             for i, x in enumerate(w_cand):
-                x["score"] = round((r_er[i] + r_gmi[i]) / 2 * 100, 1)
+                x["score"] = round((r_er[i] + r_ra[i]) / 2 * 100, 1)
         prev_wmap = {x["code"]: x for x in ((prev_day or {}).get("w", {}) or {}).get("items", [])}
         for x in w_cand:
             mark_signal(x, prev_wmap.get(x["code"]),
                         (prev_day or {}).get("date"), iso)
-            x.pop("_er", None); x.pop("_gmi", None)
+            x.pop("_er", None); x.pop("_gmi", None); x.pop("_ra", None)
         w_cand.sort(key=lambda x: -x["score"])
 
-    # K版「週K突破」：週量>前5週均量1.5倍、週收盤>週MA5/10/20/60、
-    # 週收盤>前10週最高價、20日均成交金額≥2,000萬元；分數（週量比+
-    # 突破幅度百分位）挑前10。週K以本週至今計算（週五收盤後為完整週K，
-    # 週初量能未滿週量比偏低）。只做選股條件，不設出場規則。
-    # 回測主版（週訊號、抱60日）勝率48.5%/盈虧比1.89/年化+18.5%/回撤-30.5%。
+    # K版「週K突破」：週量>前5週均量1.2倍、週收盤>週MA5/10/20/60、
+    # 週收盤>前10週最高價、20日均成交金額≥2,000萬元；品質分排序
+    # （營收YoY/ROE/毛利率/月K百分位等權）挑前10。週K以本週至今計算。
+    # 出場（頁面標明）：停損7%、抱60日後跌破MA20出場、最多15檔大盤弱半倉。
+    # 回測35.6%/3.58/+22.5%/-24.6%/1013筆（20年年化+19.1%），降權。
     k_cand = []
     for code, s in state["stocks"].items():
         if len(s) < 9 or len(s[8]) < 61 or len(s[4]) < 20:
@@ -1122,7 +1130,7 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
         if not prev5_vol:
             continue
         wvr = weeks[-1][3] / prev5_vol
-        if wvr <= 1.5:
+        if wvr <= 1.2:
             continue
         amt20 = sum(amts[-20:]) / 20
         if amt20 < 2000:
@@ -1142,15 +1150,18 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
             "monthK": round(mk, 1) if mk is not None else None,
             "amt20Yi": round(amt20 / 10000, 2), "_wvr": wvr,
             "_brk": wclose / prev10_high - 1,
+            "_qrev": rev_yoy if rev_yoy is not None else -1e9,
+            "_qroe": roe if roe is not None else -1e9,
+            "_qgm": gm if gm is not None else -1e9,
+            "_qmk": mk if mk is not None else -1e9,
             "signalWeek": sig_week[0] if sig_week else None,
             "signalWeekKey": sig_week[1] if sig_week else None,
             "signalWeekApprox": bool(sig_week and sig_week[2]),
         })
     if k_cand:
-        r_wvr = pct_ranks([x["_wvr"] for x in k_cand])
-        r_brk = pct_ranks([x["_brk"] for x in k_cand])
+        _qr = [pct_ranks([x[k] for x in k_cand]) for k in ("_qrev", "_qroe", "_qgm", "_qmk")]
         for i, x in enumerate(k_cand):
-            x["score"] = round((r_wvr[i] + r_brk[i]) / 2 * 100, 1)
+            x["score"] = round(sum(r[i] for r in _qr) / 4 * 100, 1)
     prev_kmap = {x["code"]: x for x in ((prev_day or {}).get("k", {}) or {}).get("items", [])}
     for x in k_cand:
         mark_signal(x, prev_kmap.get(x["code"]), (prev_day or {}).get("date"), iso)
@@ -1159,15 +1170,16 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
         if x.get("signalWeek"):
             x["signalDate"] = x["signalWeek"]
             x["signalApprox"] = bool(x.get("signalWeekApprox"))
-        x.pop("_wvr", None); x.pop("_brk", None)
+        for _k in ("_wvr", "_brk", "_qrev", "_qroe", "_qgm", "_qmk"):
+            x.pop(_k, None)
     k_cand.sort(key=lambda x: -x["score"])
     # T版「月強週量3.0」：20000組針對性搜尋第1名。只用上一完整週/月
     # （同回測，不用未完成週/月、不用日指標）：月K>70、月K>月D、
-    # 月MA6乖離0~10%（上月收盤÷近6月均收-1）、近1月營收YoY>10%、
+    # 月MA6乖離0~10%（上月收盤÷近6月均收-1）、近1月營收YoY>15%、
     # 上週量>前5週均量1.3倍、週趨勢（週收>週MA10>週MA20）、
-    # 20日均成交金額≥1,000萬元；營收YoY+週K+現金流/資產+毛利改善
+    # 20日均成交金額≥500萬元；營收YoY+週K+現金流/資產+毛利改善
     # 百分位等權排序挑前20（回測排序FCF以營業現金流/資產近似）。
-    # 回測勝率60.19%/盈虧比3.02/年化+27.14%/回撤-21.43%/約5.5檔/216筆，
+    # 降權：頭條63.18%/3.07/+30.97%/-20.54%為錨點最佳，六offset平均年化約+17.4%，
     # 抱60天全出場、大盤<MA60減半；錨點偏移盈虧比掉至約1.9-2.3、
     # 回撤擴大，20年勝率56.64%/盈虧比2.35/年化+14.02%/回撤-26.50%。
     _d = datetime.strptime(iso, "%Y-%m-%d").date()
@@ -1178,10 +1190,10 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
             continue
         name, market, closes, vols, amts, months, chg, vol = s[:8]
         amt20 = sum(amts[-20:]) / 20
-        if amt20 < 1000:
+        if amt20 < 500:
             continue
         rev_yoy = rev.get(code)
-        if rev_yoy is None or rev_yoy <= 10:
+        if rev_yoy is None or rev_yoy <= 15:
             continue
         done_m = [m for m in months if m[0] < cur_ym]
         if len(done_m) < 6:
@@ -1241,7 +1253,7 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
                   if len(s) >= 9 and len([w for w in s[8] if w[0] < cur_wk]) >= 21)
     weeks_ready = sum(1 for s in state["stocks"].values() if len(s) >= 9 and len(s[8]) >= 61)
     u_items, u_total = union_items(
-        b_items, q_cand[:15],
+        b_items, q_cand[:12],
         ((prev_day or {}).get("u", {}) or {}).get("items"),
         (prev_day or {}).get("date"), iso)
     tx_vals = [v for v in taiex if v]
@@ -1255,10 +1267,10 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None):
         "b": {"qualCount": len(b_all), "items": b_items},
         "c": {"qualCount": len(c_all), "graceCount": 0,
               "items": c_items},
-        "q": {"qualCount": len(q_cand), "items": q_cand[:15]},
+        "q": {"qualCount": len(q_cand), "items": q_cand[:12]},
         "u": {"qualCount": u_total, "items": u_items},
         "w": {"qualCount": len(w_cand), "seasonOn": season_on,
-              "items": w_cand[:10]},
+              "items": w_cand[:8], "revAccApprox": any(x.get("revAcc") is None for x in w_cand[:8])},
         "k": {"qualCount": len(k_cand), "items": k_cand[:10],
               "pending": weeks_ready < 500},
         "t": {"qualCount": len(t_cand), "items": t_cand[:20],
@@ -1388,6 +1400,12 @@ def main(now=None):
     try:
         rev, rev_ym = fetch_revenue()
         fund["rev"], fund["revYm"] = rev, rev_ym
+        _rh = fund.get("revHist") or {}
+        if rev_ym:
+            _rh[str(rev_ym)] = {k: v for k, v in rev.items() if v is not None}
+            for _k in sorted(_rh)[:-6]:
+                del _rh[_k]
+            fund["revHist"] = _rh
     except Exception as e:
         print(f"robust revenue failed, keep previous: {e}")
     fin_stale = (not fund.get("fin") or fund.get("finVer") != 2 or
@@ -1440,8 +1458,9 @@ def main(now=None):
         save("ROBUSTSTATE.json", state)
     except Exception as e:
         print(f"robust adj monthK failed, use unadjusted: {e}")
-    if state["date"] not in days or fetched or qual_updated or "w" not in days[state["date"]] or days[state["date"]].get("w", {}).get("pending") or "k" not in days[state["date"]] or days[state["date"]].get("k", {}).get("pending") or "t" not in days[state["date"]] or days[state["date"]].get("t", {}).get("pending") or "o" not in days[state["date"]] or days[state["date"]].get("o", {}).get("pending") or "x" not in days[state["date"]] or days[state["date"]].get("x", {}).get("pending"):
-        day = scan_day(state, state["date"], fund["rev"], fund["fin"], prev_day, fund.get("qual"), adj_mk)
+    if state["date"] not in days or fetched or qual_updated or "w" not in days[state["date"]] or days[state["date"]].get("w", {}).get("pending") or "k" not in days[state["date"]] or days[state["date"]].get("k", {}).get("pending") or "t" not in days[state["date"]] or days[state["date"]].get("t", {}).get("pending") or "o" not in days[state["date"]] or days[state["date"]].get("o", {}).get("pending") or "x" not in days[state["date"]] or days[state["date"]].get("x", {}).get("pending") or days[state["date"]].get("reoptVer") != 2:
+        day = scan_day(state, state["date"], fund["rev"], fund["fin"], prev_day, fund.get("qual"), adj_mk, fund.get("revHist"), fund.get("revYm"))
+        day["reoptVer"] = 2
         day["revYm"] = fund.get("revYm")
         day["finQuarter"] = fund.get("finQuarter")
         days[state["date"]] = day
@@ -1475,7 +1494,7 @@ def main(now=None):
           f"A qual={today['a']['qualCount']} top12={[p['code'] for p in today['a']['items']]} "
           f"B qual={today['b']['qualCount']} top15={[p['code'] for p in today['b']['items']]} "
           f"C qual={today['c']['qualCount']} top10={[p['code'] for p in today['c']['items']]} grace={today['c']['graceCount']} "
-          f"Q qual={today['q']['qualCount']} top15={[p['code'] for p in today['q']['items']]} "
+          f"Q qual={today['q']['qualCount']} top12={[p['code'] for p in today['q']['items']]} "
           f"U qual={today['u']['qualCount']} top15={[p['code'] for p in today['u']['items']]} "
           f"T qual={today['t']['qualCount']} top20={[p['code'] for p in today['t']['items']]} "
           f"O qual={today['o']['qualCount']} top8={[p['code'] for p in today['o']['items']]} "

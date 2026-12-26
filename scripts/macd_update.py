@@ -3,10 +3,10 @@
 
 條件同日成立：MACD(12,26,9) 柱由負翻正、收盤突破前20日最高收盤、
 成交量 > 前20日均量 1.2 倍、成交量 ≥500 張、股價 ≥50 元，
-且近1月營收 YoY > 20%，掃全上市上櫃四位代號普通股（不含 00 開頭 ETF）。
+且近1月營收 YoY > 10%，掃全上市上櫃四位代號普通股（不含 00 開頭 ETF）。
 入選依突破幅度（breakoutPct）由高至低排序。
-回測口徑：持有60日、無停損、突破幅度排序、槽位10；勝率50.8%／
-盈虧比2.08／年化+28.9%／回撤-39.3%／413筆（2016-2026、次日收盤進場、
+回測口徑：持有60日、無停損、突破幅度排序、槽位10；勝率52.1%／
+盈虧比2.32／年化+34.9%／回撤-43.2%／420筆（營收門檻20%→10%再優化；回撤版維持營收20%+停損10%）（2016-2026、次日收盤進場、
 成本0.585%、倖存者偏差）。
 資料：證交所 MI_INDEX 與櫃買上櫃日報表盤後行情，19:45 full 模式滾動；
 營收 YoY 取證交所/櫃買 openapi 最新月營收。營收是必要條件：抓不到時
@@ -129,7 +129,7 @@ def fetch_revenue():
 def apply_day(state, iso, rows, rev=None):
     """推進一日狀態，回傳當日入選清單（依 breakoutPct 由高至低）。
     state: {code:[name,market,ema12,ema26,dea,hist,closes,vols,count]}
-    rev: {code: 近1月營收YoY%}，必要條件 revYoy>20；rev 為 None 或
+    rev: {code: 近1月營收YoY%}，必要條件 revYoy>10；rev 為 None 或
     該股無營收資料時不入選（狀態照常推進）。"""
     rev = rev or {}
     picks = []
@@ -149,7 +149,7 @@ def apply_day(state, iso, rows, rev=None):
                 and close > max(closes[-20:])
                 and vol > 1.2 * (sum(vols[-20:]) / 20)
                 and vol >= 500 and close >= 50
-                and rev_yoy is not None and rev_yoy > 20):
+                and rev_yoy is not None and rev_yoy > 10):
             picks.append({
                 "code": code, "name": name, "market": market, "close": close,
                 "changePct": chg, "volumeLots": vol,
