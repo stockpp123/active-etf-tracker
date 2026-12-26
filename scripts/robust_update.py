@@ -2,14 +2,18 @@
 """穩健出量 A/B/C 三版＋品質趨勢＋綜合聯集（2026-12-26 統一口徑優化版 opt，
 取代舊條件）＋旺季品質＋週K突破＋月強週量3.0＋月強優化版＋月強三率版
 掃描（19:45 full 滾動）。W/K/T/O 四版條件不變（見各段註解）。
-X版「月強三率版」（2026-12-26 加入）：月K（上一完整月、還原價）>65、
+X版「月強三率版」（2026-12-26 加入，同日改月K>60＋沒三率數據不入選）：
+  月K（上一完整月、還原價）>60、
   月MA6乖離+2~10%、120日報酬>+20%、20日均成交金額≥500萬元；
-  否決三率全降（毛利率/營益率/淨利率 TTM 年增全<0 才排除，沒財報
-  數據不擋）；依月K排序挑前8檔。回測（2016-2026、今日1,988檔＋
+  三率數據須齊全（毛利率/營益率/淨利率 TTM 年增任一缺失不入選），
+  且三率全<0 否決；依月K排序挑前8檔。回測（2016-2026、今日1,988檔＋
   2016後下市148檔真實價格納入、永遠排序、訊號次日收盤進場、
   停損-5%、移動停利20%、抱30日仍虧出場、最長抱60日、每日最多
   新進2檔、最多8檔、大盤≤MA60不新進場、成本0.585%）：
-  勝率37.83%/盈虧比4.52/年化+28.50%/回撤-19.51%/497筆。
+  勝率31.52%/盈虧比4.33/年化+19.78%/回撤-33.81%/552筆
+  （原月K>65＋沒數據不擋為37.83%/4.52/+28.50%/-19.51%/497筆；
+  回測財報覆蓋率僅約73%，沒數據要擋在回測擋掉大量數據缺口與下市股，
+  網頁端三率覆蓋率約93%，實際影響應小於回測顯示）。
   約60種基本面濾網挑選含過度配適，年化打折；頁面只列訊號，
   不追蹤停損/移動停利/到期出場。
 
@@ -836,8 +840,8 @@ def optimized_part(state, iso, rev, fin, prev_day, adj_mk=None):
     return {"qualCount": len(out), "items": out[:8], "pending": ready < 500}
 
 
-def x_candidates(state, iso, rev, fin, mk_floor=55):
-    """X版「月強三率版」候選（未還原月K>55預篩，判定用還原月K>65）：
+def x_candidates(state, iso, rev, fin, mk_floor=50):
+    """X版「月強三率版」候選（未還原月K>50預篩，判定用還原月K>60）：
     月MA6乖離+2~10%、120日報酬>+20%、20日均成交金額≥500萬元。
     三率全降否決在 x_part 套用（需還原月K先過關才計 qualCount）。"""
     cur_ym = iso[:4] + iso[5:7]
@@ -886,11 +890,13 @@ def x_part(state, iso, rev, fin, prev_day, adj_mk=None):
     out = []
     for x in cand:
         mk = (adj_mk or {}).get(x["code"], x["monthK"])
-        if mk is None or mk <= 65:
+        if mk is None or mk <= 60:
             continue
         imps = [x["gmImpTtm"], x["omImpTtm"], x["nmImpTtm"]]
-        if all(v is not None and v < 0 for v in imps):
-            continue  # 三率全降否決；沒財報數據不擋（回測規則）
+        if any(v is None for v in imps):
+            continue  # 沒三率數據不入選（2026-12-26 Su 要求）
+        if all(v < 0 for v in imps):
+            continue  # 三率全降否決
         x = dict(x)
         x["monthK"] = round(mk, 1)
         x["_mk"] = mk
