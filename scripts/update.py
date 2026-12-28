@@ -7,6 +7,8 @@
             同乘 (1+族群報酬)/(1+大盤報酬)），標明來源與報價時間。
   early     15:10 提早版：同上以收盤價計算，不滾動 baseline；
             投信/權證/持股不更新（保留快照並標日期）。
+  pre       17:30 先行版：行為同 full（各模組皆有日期防呆，未揭露/未公布
+            的項目保留前值並標日期），僅 manifest 標籤不同；19:45 full 補齊。
   full      19:45 完整版：同上並把結果滾動為新 baseline。
 
 報價來源：證交所 MIS（近即時）優先，失敗改鉅亨 cnyes（近即時，實測延遲數秒至1分鐘），
@@ -309,12 +311,12 @@ def main():
     save("ROTDATA.json", rot)
     save("STOCKRS.json", rs)
     save("WIND.json", wind)
-    if mode == "full":
+    if mode in ("full", "pre"):
         for name, obj in [("baseline-ROTDATA.json", rot), ("baseline-STOCKRS.json", rs), ("baseline-WIND.json", wind)]:
             save(name, obj)
 
     etf_info = None
-    if mode == "full":
+    if mode in ("full", "pre"):
         try:
             import etf_update
             results, changed = etf_update.main(now)
@@ -357,7 +359,7 @@ def main():
 
     manifest = load("manifest.json")
     manifest["updatedAt"] = now.strftime("%Y-%m-%dT%H:%M:%S+08:00")
-    manifest["mode"] = {"intraday": "盤中近即時", "early": "15:10提早版", "full": "19:45完整版"}.get(mode, mode)
+    manifest["mode"] = {"intraday": "盤中近即時", "early": "15:10提早版", "pre": "17:30先行版", "full": "19:45完整版"}.get(mode, mode)
     manifest["quoteSource"] = source
     manifest["quoteTime"] = rot["intraday"]["quoteTime"]
     manifest["delayNote"] = delay_note
@@ -370,7 +372,7 @@ def main():
                                "權證通報WARRANT(19:45,MoneyDJ未更新時標pending)",
                                "大戶籌碼TDCC(19:45,集保週資料與上週比較)"]
     manifest["snapshot"] = ["每日選股六策略(MACD/穩健出量/品質趨勢除外)", "個股基本面"]
-    manifest["note"] = ("輪動圖/個股RS/風度由 GitHub Actions 自動更新（盤中每5分鐘、15:10、19:45），"
+    manifest["note"] = ("輪動圖/個股RS/風度由 GitHub Actions 自動更新（盤中每5分鐘、15:10、17:30先行、19:45），"
                         f"報價來源 {source}，{delay_note}，報價時間 {rot['intraday']['quoteTime']}。"
                         "四檔 ETF 持股於 19:45 抓各投信官網揭露更新（15:10/盤中不覆蓋，保留前一揭露並標日期）；"
                         "權重變化圖為資金流向百分點（AI供應鏈成分股成交值占比 vs 近20日平均，基準證交所/櫃買盤後成交值），"
