@@ -1300,7 +1300,7 @@ function monthkSection(){
   var key=state.monthk==="otc"?"otc":"taiex",m=MONTHK[key];
   var weekly=state.monthkPeriod==="week"&&m.weekly&&m.weekly.length>200;
   var rows=weekly?m.weekly:m.rows,periods=weekly?[5,10,20,50,100,200]:[5,10,20,50];
-  var unit=weekly?"週":"月",defN=weekly?260:60;
+  var unit=weekly?"週":"月",defN=60;
   var dispN=state.mkCount!=null?Math.max(20,Math.min(state.mkCount,rows.length)):Math.min(defN,rows.length);
   var mkStart=state.mkStart!=null?Math.max(0,Math.min(state.mkStart,rows.length-dispN)):rows.length-dispN;
   var calc=monthkCalc(rows,periods);
