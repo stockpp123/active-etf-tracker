@@ -190,6 +190,43 @@ def main(now=None):
         d -= timedelta(days=1)
     history.sort(key=lambda h: h["date"])
     history = history[-KEEP:]
+    # universe 新增成分股時，舊 history 沒有該檔占比/漲跌/收盤，逐日回補
+    # （2026-12-28 機器人群加入氣立/和大/盟立後需要；回補成功後存回
+    # FLOW.json，之後的 run 不再重抓）。
+    missing = [c for c in codes
+               if any(c not in h.get("shares", {}) for h in history)]
+    if missing:
+        # 用 FinMind 個股日成交值回補（逐日抓 MI_INDEX 45 天太慢）；
+        # share 分母沿用 history 已存的全市場成交值 total。
+        for c in missing:
+            try:
+                d = http_json(
+                    "https://api.finmindtrade.com/api/v4/data"
+                    f"?dataset=TaiwanStockPrice&data_id={c}"
+                    f"&start_date={history[0]['date']}")
+                by_date = {r["date"]: r for r in d.get("data", [])}
+            except Exception as e:
+                print(f"FLOW backfill {c} failed: {e}")
+                continue
+            for h in history:
+                if c in h.get("shares", {}):
+                    continue
+                r = by_date.get(h["date"])
+                total = h.get("total")
+                if r and total:
+                    h.setdefault("shares", {})[c] = round(
+                        (r.get("Trading_money") or 0) / total * 100, 4)
+                    cl, spread = r.get("close"), r.get("spread")
+                    h.setdefault("close", {})[c] = cl
+                    h.setdefault("chg", {})[c] = (
+                        round(spread / (cl - spread) * 100, 2)
+                        if cl and spread is not None and cl - spread
+                        else None)
+                else:
+                    h.setdefault("shares", {})[c] = 0
+                    h.setdefault("chg", {})[c] = None
+                    h.setdefault("close", {})[c] = None
+        print(f"FLOW backfilled new constituents {missing}")
     for h in history:
         if not h.get("close") or not any(
                 v is not None for v in h.get("chg", {}).values()):
@@ -217,14 +254,14 @@ def main(now=None):
     rows = []
     for c in codes:
         s = stocks[c]
-        avg20 = sum(h["shares"][c] for h in base_days) / len(base_days)
-        avg_prev = sum(h["shares"][c] for h in prev20) / len(prev20)
+        avg20 = sum(h["shares"].get(c, 0) for h in base_days) / len(base_days)
+        avg_prev = sum(h["shares"].get(c, 0) for h in prev20) / len(prev20)
         rows.append({
             "code": c, "name": s["name"], "group": s["group"],
             "groups": s["groups"],
             "avg20": round(avg20, 4),
-            "share": round(latest["shares"][c], 4),
-            "prevShare": round(history[-2]["shares"][c], 4),
+            "share": round(latest["shares"].get(c, 0), 4),
+            "prevShare": round(history[-2]["shares"].get(c, 0), 4),
             "close": (latest.get("close") or {}).get(c),
             "ma5": (round(sum((h.get("close") or {})[c] for h in history[-5:]) / 5, 2)
                     if all((h.get("close") or {}).get(c) for h in history[-5:])
@@ -233,7 +270,7 @@ def main(now=None):
                      if len(history) >= 20 and all(
                          (h.get("close") or {}).get(c) for h in history[-20:])
                      else None),
-            "pp": round(latest["shares"][c] - avg_prev, 4),
+            "pp": round(latest["shares"].get(c, 0) - avg_prev, 4),
             "chg": latest["chg"].get(c) if latest["chg"].get(c) is not None
                    else s["lastChg"],
             "rs": (rs_data[c][0] if c in rs_data and rs_data[c] else None),
