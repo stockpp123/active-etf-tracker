@@ -2,7 +2,10 @@
 """資金流向百分點（成交值占比變化）基準資料。
 
 Universe：輪動圖 32 群成分股聯集（去重，一檔多群以第一群為主要族群）。
-pp ＝ 今日成交值占比 － 近 20 個交易日平均成交值占比；
+pp ＝ 今日成交值占比 － 近 20 個交易日平均成交值占比（主欄，2026-12-28
+窗口回測四種基準中 20 日最好）；另產近5日 pp（今日占比－近5日平均占比）
+供「降溫進場點」判讀（20日pp>=+0.30 且上漲且5日pp在0~0.15，回測60日
+勝率58.9%/超額+2.62，探索性小樣本）；
 占比 ＝ 個股成交值 ÷ 上市+櫃買總成交值（不含 ETF）×100%。
 基準（近20日平均占比）由證交所 MI_INDEX 與櫃買上櫃日報表盤後資料建立，
 19:45 滾動；盤中前端每30秒以鉅亨個股成交值與指數成交值估算今日占比。
@@ -256,10 +259,13 @@ def main(now=None):
         s = stocks[c]
         avg20 = sum(h["shares"].get(c, 0) for h in base_days) / len(base_days)
         avg_prev = sum(h["shares"].get(c, 0) for h in prev20) / len(prev20)
+        avg5 = sum(h["shares"].get(c, 0) for h in history[-5:]) / 5
+        avg_prev5 = sum(h["shares"].get(c, 0) for h in history[-6:-1]) / 5
         rows.append({
             "code": c, "name": s["name"], "group": s["group"],
             "groups": s["groups"],
             "avg20": round(avg20, 4),
+            "avg5": round(avg5, 4),
             "share": round(latest["shares"].get(c, 0), 4),
             "prevShare": round(history[-2]["shares"].get(c, 0), 4),
             "close": (latest.get("close") or {}).get(c),
@@ -271,6 +277,7 @@ def main(now=None):
                          (h.get("close") or {}).get(c) for h in history[-20:])
                      else None),
             "pp": round(latest["shares"].get(c, 0) - avg_prev, 4),
+            "pp5": round(latest["shares"].get(c, 0) - avg_prev5, 4),
             "chg": latest["chg"].get(c) if latest["chg"].get(c) is not None
                    else s["lastChg"],
             "rs": (rs_data[c][0] if c in rs_data and rs_data[c] else None),
@@ -280,6 +287,7 @@ def main(now=None):
         "baseDate": latest["date"],
         "baseDays": [base_days[0]["date"], base_days[-1]["date"]],
         "method": "pp＝今日成交值占比－近20個交易日平均成交值占比；"
+                  "近5日pp＝今日占比－近5個交易日平均占比；"
                   "占比＝個股成交值÷上市+櫃買總成交值（不含ETF）×100%",
         "source": "基準：證交所 MI_INDEX＋櫃買上櫃日報表盤後成交值（19:45滾動）；"
                   "盤中：鉅亨 cnyes 個股與指數成交值，每30秒估算",

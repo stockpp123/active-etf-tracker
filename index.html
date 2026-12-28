@@ -570,7 +570,9 @@ table.ftbl tbody tr:hover td{background:rgba(255,255,255,.025)}
 @media(max-width:680px){.warrbranches{grid-template-columns:1fr}.warrscore{margin-left:0}}
 
 .wchg{margin-top:8px}
-.wchg-row{display:grid;grid-template-columns:minmax(118px,34%) 1fr 66px 54px;gap:8px;align-items:center;padding:3px 0;cursor:pointer;font-size:13px}
+.wchg-row{display:grid;grid-template-columns:minmax(118px,32%) 1fr 64px 64px 52px;gap:7px;align-items:center;padding:3px 0;cursor:pointer;font-size:13px}
+.wchg-head{cursor:default;color:var(--dim);font-size:11.5px;padding:2px 0}
+.wchg-head:hover{background:none}
 .wchg-row:hover{background:rgba(255,255,255,.04)}
 .wchg-name{white-space:normal;overflow:visible}
 .wchg-name .dim{font-size:11.5px}
@@ -579,7 +581,7 @@ table.ftbl tbody tr:hover td{background:rgba(255,255,255,.025)}
 .wchg-bar i{position:absolute;top:1px;height:12px;border-radius:2px}
 .wchg-bar i.pos{left:50%;background:#f26d6d}
 .wchg-bar i.neg{right:50%;background:#2fbf71}
-.wchg-pp,.wchg-chg{text-align:right;font-variant-numeric:tabular-nums}
+.wchg-pp,.wchg-pp5,.wchg-chg{text-align:right;font-variant-numeric:tabular-nums}
 .aicomment{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;margin:10px 0 4px;line-height:1.75;font-size:14.5px}
 .aicomment h3{margin:0 0 4px;font-size:15px}
 .aicomment p{margin:4px 0}
@@ -588,6 +590,7 @@ table.ftbl tbody tr:hover td{background:rgba(255,255,255,.025)}
 .sig-burst{background:rgba(255,176,66,.16);color:#ffb042;border:1px solid rgba(255,176,66,.55)}
 .sig-warn{background:rgba(160,170,190,.14);color:#aab6c8;border:1px solid rgba(160,170,190,.5)}
 .sig-pullback{background:rgba(31,201,139,.14);color:#3ddba6;border:1px solid rgba(31,201,139,.55)}
+.sig-cool{background:rgba(56,189,248,.16);color:#7dd3fc;border:1px solid rgba(56,189,248,.6)}
 .sig-rs{background:rgba(110,168,254,.12);color:#8fb8fe;border:1px solid rgba(110,168,254,.45)}
 .sig-rshi{background:rgba(242,109,109,.20);color:#ff9a9a;border:1px solid rgba(242,109,109,.65)}
 .sig-day{background:rgba(255,209,102,.14);color:#ffd166;border:1px solid rgba(255,209,102,.5)}
@@ -608,7 +611,7 @@ table.ftbl tbody tr:hover td{background:rgba(255,255,255,.025)}
 .sigfilter button.on{background:rgba(242,109,109,.18);border-color:rgba(242,109,109,.6);color:#ff8a8a;font-weight:700}
 .wchg-mid{text-align:center;color:#8fa0b5;font-size:12.5px;padding:8px 0;cursor:pointer}
 .wchg-mid:hover{color:#cfd6e4}
-@media(max-width:560px){.wchg-row{grid-template-columns:minmax(96px,36%) 1fr 60px 48px;font-size:12px;gap:5px}}
+@media(max-width:560px){.wchg-row{grid-template-columns:minmax(86px,31%) 1fr 54px 54px 44px;font-size:11.5px;gap:4px}}
 </style>
 </head>
 <body>
@@ -1917,6 +1920,15 @@ function flowSignals(r){
   if(r.share!=null&&r.prevShare!=null&&r.share<r.prevShare&&r.chg!=null&&r.chg>=-3&&r.chg<0&&px!=null&&r.ma5!=null&&px>=r.ma5)out.push({k:"pullback",label:"量縮回檔"});
   return out;
 }
+/* 降溫進場點標記（2026-12-28 窗口回測，探索性小樣本）：
+   20日pp>=+0.30 且上漲、近5日pp在0~0.15＝占比仍高於月均但今天比最近5日降溫，
+   回測60日勝率58.9%/超額+2.62（雙高組僅平均水準、短線追高風險最高，不加分）。
+   只作標記，不進訊號計數與評分；盤中pp波動大，判讀以收盤為準。 */
+function flowCoolBadge(r){
+  if(r.pp>=0.30&&r.chg!=null&&r.chg>0&&r.pp5!=null&&r.pp5>=0&&r.pp5<0.15)
+    return '<span class="sigbadge sig-cool" title="降溫進場點：20日pp≥+0.30且上漲、近5日pp在0~0.15（熱度在但今天比最近5日降溫）。2021-12~2026-12回測此型態60日勝率58.9%、超額+2.62；探索性小樣本、盤中pp波動大，以收盤判讀為準，不是投資建議">降溫進場點</span>';
+  return "";
+}
 function flowSignalBadges(r){
   return flowSignals(r).map(function(x){
     return '<span class="sigbadge sig-'+x.k+'">'+x.label+'</span>';
@@ -2113,8 +2125,9 @@ function weightChgSection(){
     : info.quoteDate+' 收盤';
   var label=when+'：AI 供應鏈子產業成分股聯集共 '+fmt(FLOW.included,0)+' 檔'
     +'（輪動圖32群去重，一檔多群列主要族群），'
-    +'pp＝今日成交值占比－近20個交易日平均成交值占比，'
-    +'占比＝個股成交值÷上市+櫃買總成交值（不含ETF）×100%，右欄為當日漲跌%。'
+    +'pp＝今日成交值占比－近20個交易日平均成交值占比（主欄，排序依此），'
+    +'近5日pp＝今日占比－近5個交易日平均占比，'
+    +'占比＝個股成交值÷上市+櫃買總成交值（不含ETF）×100%，右欄依序為近20日pp、近5日pp、當日漲跌%。'
     +'基準期間 '+FLOW.baseDays[0]+'～'+FLOW.baseDays[1]
     +'（證交所/櫃買盤後成交值，19:45滾動）。';
   var rows=info.rows.slice().sort(function(a,b){return b.pp-a.pp});
@@ -2136,17 +2149,18 @@ function weightChgSection(){
   h+='<div class="sub">'+label+'</div>'+flowMarketBanner(info)+flowAIComment(rows,info)
     +'<div class="sigfilter"><button type="button" data-wchgsig="1" class="'+(state.wchgSignalOnly?'on':'')+'" aria-pressed="'+!!state.wchgSignalOnly+'">只看訊號（'+sigRows.length+' 檔）</button>'
     +'<button type="button" data-wchgtriple="1" class="'+(state.wchgTripleOnly?'on':'')+'" aria-pressed="'+!!state.wchgTripleOnly+'">'+tripleLabel+'</button>'
-    +'<span class="dim" style="font-size:12.5px">強勢流入＝pp≥+0.30 且上漲；爆量關注＝今日占比≥近20日平均3倍且 pp≥+0.10；量縮回檔＝占比低於前一日、小跌-3%~0且股價在五日線之上（五日線至前一交易日）；量價背離（中性標記）＝占比高於前一日但下跌（量增價跌）、或占比低於前一日且 pp≤-0.30 但上漲（量縮價漲）；回測顯示背離後表現不差，不扣分。綜合買進評分0-100＝流入強度35＋爆量倍數25＋族群同步20＋股價表態20（漲0~5%最佳、漲逾8%扣分）；月線不進評分，改為嚴選硬條件（站上MA20才納入）。只看訊號依評分排序。四項評分≥70回測60日勝率55.4%、平均+11.25%，20日勝率49.7%、平均+3.15%。回測（2021-12~2026-12，214檔成分，訊號隔日開盤進場、含0.585%成本）：強勢流入60日勝率54.8%、平均+10.47%，評分≥70的60日勝率54.5%、平均+10.72%，但5日平均皆約-0.68%為負，短線追高不利；成分用今日名單回溯有倖存者偏差，絕對報酬高估。最佳用法：順勢盤（大盤站上MA60）、評分≥70、RS&gt;100、訊號第3天起進場、站上月線、抱60天，回測60日勝率58.7%、平均+14.97%。大盤在MA60下（反彈盤）嚴選條件相同，但勝率較低、部位宜小。訊號第N天＝強勢流入/爆量連續符合的交易日數，第1-2天等回檔、第3天起可進場觀察。月線硬濾網（只有站上月線才買進，嚴選/三濾網必要條件，個股列標月線上/下）：回測未改善（先前測試加站上月線60日勝率55.6%、平均+11.14%，無濾網56.3%、+11.45%），保留為使用者指定條件。</span></div>'
-    +'<div class="wchg" id="wchgBox">';
+    +'<span class="dim" style="font-size:12.5px">強勢流入＝pp≥+0.30 且上漲；爆量關注＝今日占比≥近20日平均3倍且 pp≥+0.10；量縮回檔＝占比低於前一日、小跌-3%~0且股價在五日線之上（五日線至前一交易日）；量價背離（中性標記）＝占比高於前一日但下跌（量增價跌）、或占比低於前一日且 pp≤-0.30 但上漲（量縮價漲）；回測顯示背離後表現不差，不扣分。綜合買進評分0-100＝流入強度35＋爆量倍數25＋族群同步20＋股價表態20（漲0~5%最佳、漲逾8%扣分）；月線不進評分，改為嚴選硬條件（站上MA20才納入）。只看訊號依評分排序。四項評分≥70回測60日勝率55.4%、平均+11.25%，20日勝率49.7%、平均+3.15%。回測（2021-12~2026-12，214檔成分，訊號隔日開盤進場、含0.585%成本）：強勢流入60日勝率54.8%、平均+10.47%，評分≥70的60日勝率54.5%、平均+10.72%，但5日平均皆約-0.68%為負，短線追高不利；成分用今日名單回溯有倖存者偏差，絕對報酬高估。最佳用法：順勢盤（大盤站上MA60）、評分≥70、RS&gt;100、訊號第3天起進場、站上月線、抱60天，回測60日勝率58.7%、平均+14.97%。大盤在MA60下（反彈盤）嚴選條件相同，但勝率較低、部位宜小。訊號第N天＝強勢流入/爆量連續符合的交易日數，第1-2天等回檔、第3天起可進場觀察。月線硬濾網（只有站上月線才買進，嚴選/三濾網必要條件，個股列標月線上/下）：回測未改善（先前測試加站上月線60日勝率55.6%、平均+11.14%，無濾網56.3%、+11.45%），保留為使用者指定條件。近5日pp與降溫進場點（2026-12-28窗口回測）：四種基準（5/10/20日平均、指數平滑）頻率對齊後20日版20/60日超額最高（+0.39/+0.82）、2022空頭年虧最少，主欄維持20日、門檻+0.30不變；近5日pp只作對照欄。20日pp≥+0.30且上漲、近5日pp在0~0.15標「降溫進場點」（占比仍高於月均、今天比最近5日降溫），回測60日勝率58.9%、平均+13.18%、超額+2.62；雙高（近5日pp≥0.15）僅平均水準、短線追高風險最高，不加分。雙欄分組樣本小（中間組事件314筆）、分年不穩，屬探索性結果；回測用收盤占比，盤中pp早盤波動大，標記以收盤判讀為準。</span></div>'
+    +'<div class="wchg" id="wchgBox"><div class="wchg-row wchg-head"><div>股票</div><div></div><div class="wchg-pp">近20日pp</div><div class="wchg-pp5">近5日pp</div><div class="wchg-chg">漲跌</div></div>';
   var max=Math.max.apply(null,rows.map(function(r){return Math.abs(r.pp)}).concat([0.01]));
   function row(r,rank){
     var w=Math.min(50,Math.abs(r.pp)/max*50);
     var bar=r.pp>=0?'<i class="pos" style="width:'+w+'%"></i>':'<i class="neg" style="width:'+w+'%"></i>';
     var chg=r.chg==null?'—':signed(r.chg,1)+'%';
     return '<div class="wchg-row" data-stock="'+r.code+'" role="button" tabindex="0" aria-label="'+esc(r.name)+' 個股頁">'
-      +'<div class="wchg-name"><span class="nm">'+(rank?'<span class="wchg-rank num">#'+rank+'</span>':'')+'<b>'+esc(r.name)+'</b> <span class="dim num">'+r.code+' '+esc(r.group)+'</span></span>'+flowScoreBadge(r)+flowRSBadge(r)+flowMA20Badge(r)+flowSignalBadges(r)+flowDayBadge(r)+'</div>'
+      +'<div class="wchg-name"><span class="nm">'+(rank?'<span class="wchg-rank num">#'+rank+'</span>':'')+'<b>'+esc(r.name)+'</b> <span class="dim num">'+r.code+' '+esc(r.group)+'</span></span>'+flowScoreBadge(r)+flowRSBadge(r)+flowMA20Badge(r)+flowSignalBadges(r)+flowCoolBadge(r)+flowDayBadge(r)+'</div>'
       +'<div class="wchg-bar">'+bar+'</div>'
       +'<div class="wchg-pp num '+cls(r.pp)+'">'+fmtPP(r.pp)+'</div>'
+      +'<div class="wchg-pp5 num '+cls(r.pp5)+'">'+(r.pp5==null?'—':fmtPP(r.pp5))+'</div>'
       +'<div class="wchg-chg num '+cls(r.chg)+'">'+chg+'</div></div>';
   }
   if(state.wchgTripleOnly){
@@ -2163,7 +2177,7 @@ function weightChgSection(){
     h+=bottom.map(function(r,i){return row(r,rows.length-15+i+1)}).join("");
   }
   h+='</div>';
-  h+=plain("紅條向右＝這檔今天占全市場成交值的比重比近20日平均高（資金流入），綠條向左＝比重變低（資金流出），右欄為 pp 變化與該股當日漲跌%（紅漲綠跌）。占比變高不代表股價上漲，只代表今天的成交熱度相對過去20日集中到這檔。綜合買進評分與訊號為成交值占比統計的量化排序，不是投資建議；回測顯示60日小贏基準、5日為負，且有倖存者偏差。點任一檔進個股頁。");
+  h+=plain("紅條向右＝這檔今天占全市場成交值的比重比近20日平均高（資金流入），綠條向左＝比重變低（資金流出）。右欄依序為近20日pp（主欄，排序依此）、近5日pp、當日漲跌%（紅漲綠跌）：近20日pp看資金是否剛往這檔集中，近5日pp看今天比最近5日更熱還是降溫。占比變高不代表股價上漲，只代表今天的成交熱度相對過去集中到這檔。「降溫進場點」＝20日pp≥+0.30且上漲、近5日pp在0~0.15，熱度還在但今天降溫，回測（2021-12~2026-12，收盤判讀）60日勝率58.9%、超額+2.62，屬探索性小樣本，盤中pp波動大要打折；雙高不代表比較好，短線追高風險反而最高。綜合買進評分與訊號為成交值占比統計的量化排序，不是投資建議；回測顯示60日小贏基準、5日為負，且有倖存者偏差。點任一檔進個股頁。");
   return h;
 }
 
@@ -4605,7 +4619,8 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
 <script>
 /* 資金流向百分點盤中估算：每30秒抓鉅亨成交值（成分股約217檔分批100＋上市櫃指數），
    今日占比＝個股成交值÷(上市+櫃買指數成交值×不含ETF比例)，
-   pp＝今日占比－近20日平均占比（FLOW.rows.avg20）。
+   pp＝今日占比－近20日平均占比（FLOW.rows.avg20），
+   近5日pp＝今日占比－近5日平均占比（FLOW.rows.avg5）。
    非盤中/報價過舊/覆蓋不足：清除 live，顯示 FLOW 基準日收盤快照。 */
 (function(){
  function tpeNow(){
@@ -4659,9 +4674,10 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
      var denom=idxAmt*(FLOW.denomRatio||1);
      var rows=stocks.filter(function(s){return q[s.code]}).map(function(s){
        var share=q[s.code].amt/denom*100;
-       return {code:s.code,name:s.name,group:s.group,share:share,avg20:s.avg20,
+       return {code:s.code,name:s.name,group:s.group,share:share,avg20:s.avg20,avg5:s.avg5,
                prevShare:s.share,ma5:s.ma5,ma20:s.ma20,close:s.close,rs:s.rs,
-               price:q[s.code].price,pp:share-s.avg20,chg:q[s.code].chg};
+               price:q[s.code].price,pp:share-s.avg20,
+               pp5:s.avg5!=null?share-s.avg5:null,chg:q[s.code].chg};
      });
      WCHG_LIVE={live:true,rows:rows,quoteTime:qtime,coverage:rows.length,
                 indexPrice:idxPrice,delaySec:Math.max(0,ageSec)};
