@@ -339,7 +339,7 @@ def main():
             etf_info["robust"] = robust_info
         except Exception as e:
             print(f"ROBUST scan failed, keep previous: {e}")
-        for mod_name in ["options_update", "trust_update", "margin_update", "warrant_update", "tdcc_update"]:
+        for mod_name in ["options_update", "trust_update", "margin_update", "warrant_update", "tdcc_update", "monthk_update"]:
             try:
                 mod = __import__(mod_name)
                 info = mod.main(now)

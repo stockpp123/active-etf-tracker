@@ -629,7 +629,7 @@ table.ftbl tbody tr:hover td{background:rgba(255,255,255,.025)}
 </div>
 <script>
 var DATA=null;
-var state = {view:"home", etf:"00981A", scope:"ALL", dir:"buy", sort:"lots", q:"", stock:null, prev:null, wind:"gauge", windIdx:"otc", windRange:"1m", monthk:"taiex", winEtf:"00981A", win:"1", trustWin:"1", trustSort:"amt", revRange:"36", trustDate:null, trustExpand:false, stockTab:"flow", flowTab:"trust", marginRange:"3m", scanDate:null, scanSort:"volRatio", scanMinVol:500, scanMinPrice:50, scanMode:"robustB", mscanMonth:null, mscanSort:"volRatio", mscanMinAvgVol:500, mscanMinPrice:50, s333Date:null, s333Sort:"breakoutPct", s333Breakout:"200", s318Date:null, s318Sort:"breakoutPct", s715Date:null, s715Sort:"revYoy", s715ShowAll:false, s118Date:null, s118Sort:"exceedPct", s118Vol:"vol500", macdDate:null, macdSort:"volRatio", robustDate:null, robustSort:"score", opt:null, warrantDate:null, warrantType:"all", warrantQ:"", warrantOpen:null, tdccDir:"gain", tdccStreakOnly:false,wchgExpand:false,wchgSignalOnly:false,wchgTripleOnly:false};
+var state = {view:"home", etf:"00981A", scope:"ALL", dir:"buy", sort:"lots", q:"", stock:null, prev:null, wind:"gauge", windIdx:"otc", windRange:"1m", monthk:"taiex", monthkPeriod:"month", winEtf:"00981A", win:"1", trustWin:"1", trustSort:"amt", revRange:"36", trustDate:null, trustExpand:false, stockTab:"flow", flowTab:"trust", marginRange:"3m", scanDate:null, scanSort:"volRatio", scanMinVol:500, scanMinPrice:50, scanMode:"robustB", mscanMonth:null, mscanSort:"volRatio", mscanMinAvgVol:500, mscanMinPrice:50, s333Date:null, s333Sort:"breakoutPct", s333Breakout:"200", s318Date:null, s318Sort:"breakoutPct", s715Date:null, s715Sort:"revYoy", s715ShowAll:false, s118Date:null, s118Sort:"exceedPct", s118Vol:"vol500", macdDate:null, macdSort:"volRatio", robustDate:null, robustSort:"score", opt:null, warrantDate:null, warrantType:"all", warrantQ:"", warrantOpen:null, tdccDir:"gain", tdccStreakOnly:false,wchgExpand:false,wchgSignalOnly:false,wchgTripleOnly:false};
 var app = document.getElementById("app");
 /* 深連結：公開連結（muse.ai/s/…）轉址／外殼載入時，網址 hash 不會進到頁面裡，
    只帶 #stock/3036 貼給別人會落在總覽。所以複製連結以 query 為主：
@@ -1085,10 +1085,10 @@ function windSection(){
 
 var MONTHK=null;
 
-function monthkCalc(rows){
+function monthkCalc(rows,periods){
   var n=rows.length,closes=rows.map(function(r){return r[4]});
-  var out={ma5:[],ma10:[],ma20:[],ma50:[],k:[],d:[],dif:[],dea:[],hist:[]};
-  [5,10,20,50].forEach(function(p){
+  var out={k:[],d:[],dif:[],dea:[],hist:[]};
+  (periods||[5,10,20,50]).forEach(function(p){out["ma"+p]=[];
     var sum=0;
     for(var i=0;i<n;i++){sum+=closes[i];if(i>=p)sum-=closes[i-p];
       out["ma"+p].push(i>=p-1?sum/p:null);}
@@ -1114,8 +1114,10 @@ function monthkCalc(rows){
   }
   return out;
 }
-function monthkSVG(key,calc){
-  var rows=MONTHK[key].rows,start=rows.length-60,disp=rows.slice(start);
+var MK_MA_COLS={5:"#facc15",10:"#38bdf8",20:"#e879f9",50:"#f97316",100:"#a3e635",200:"#e5e7eb"};
+function monthkSVG(key,calc,opt){
+  var rows=opt.rows,dispN=Math.min(opt.dispN,rows.length),start=rows.length-dispN,disp=rows.slice(start);
+  var periods=opt.periods,unit=opt.unit;
   /* 月K放大：吃滿欄寬，主圖／KD／MACD 都給足高度，K棒拉開；字級維持小 */
   var mob=window.matchMedia&&window.matchMedia("(max-width:680px)").matches;
   var mid=!mob&&window.matchMedia&&window.matchMedia("(max-width:980px)").matches;
@@ -1123,35 +1125,35 @@ function monthkSVG(key,calc){
     :mid?{W:900,H:610,L:66,R:16,fs:13,tfs:13.5,pT:28,pB:340,kH:85,mH:90,gap:30}
     :{W:800,H:575,L:62,R:14,fs:13,tfs:13.5,pT:28,pB:318,kH:75,mH:87,gap:30};
   var W=cfg.W,H=cfg.H,L=cfg.L,R=cfg.R,fs=cfg.fs,tfs=cfg.tfs;
-  var step=(W-L-R)/60,cw=Math.max(2.6,step*0.62);
+  var step=(W-L-R)/dispN,cw=Math.max(dispN>100?1.2:2.6,step*0.62);
   var pT=cfg.pT,pB=cfg.pB,kT=pB+cfg.gap,kB=kT+cfg.kH,mT=kB+cfg.gap,mB=mT+cfg.mH;
   function X(i){return L+(i+0.5)*step}
   var lo=Infinity,hi=-Infinity;
   disp.forEach(function(r,i){
     lo=Math.min(lo,r[3]);hi=Math.max(hi,r[2]);
-    ["ma5","ma10","ma20","ma50"].forEach(function(mk){var v=calc[mk][start+i];if(v!=null){lo=Math.min(lo,v);hi=Math.max(hi,v);}});
+    periods.forEach(function(p){var v=calc["ma"+p][start+i];if(v!=null){lo=Math.min(lo,v);hi=Math.max(hi,v);}});
   });
   var pad=(hi-lo)*0.04;lo-=pad;hi+=pad;
   function Y(v){return pT+(hi-v)/(hi-lo)*(pB-pT)}
   function KY(v){return kT+(100-v)/100*(kB-kT)}
   var mlo=Infinity,mhi=-Infinity;
-  for(var i=0;i<60;i++){["dif","dea","hist"].forEach(function(mk){var v=calc[mk][start+i];mlo=Math.min(mlo,v);mhi=Math.max(mhi,v);});}
+  for(var i=0;i<dispN;i++){["dif","dea","hist"].forEach(function(mk){var v=calc[mk][start+i];mlo=Math.min(mlo,v);mhi=Math.max(mhi,v);});}
   var mpad=(mhi-mlo)*0.08;mlo-=mpad;mhi+=mpad;
   function MY(v){return mT+(mhi-v)/(mhi-mlo)*(mB-mT)}
-  var s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+MONTHK[key].name+'近 60 個月月K線圖，含 5、10、20、50 月均線、KD 與 MACD 指標">';
+  var s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+MONTHK[key].name+'近 '+dispN+' '+unit+unit+'K線圖，含 '+periods.join("、")+' '+unit+'均線、KD 與 MACD 指標">';
   function txt(x,y,str,anchor,fill,size,bold){
     return '<text x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" text-anchor="'+anchor+'" fill="'+fill+'" font-size="'+size+'"'+(bold?' font-weight="700"':"")+'>'+str+"</text>";
   }
   function gridLine(y){return '<line x1="'+L+'" y1="'+y.toFixed(1)+'" x2="'+(W-R)+'" y2="'+y.toFixed(1)+'" stroke="#223146" stroke-width="1"/>'}
   /* year separators */
   disp.forEach(function(r,i){
-    if(r[0].slice(5)==="01"&&i>0){
+    if(i>0&&(unit==="月"?r[0].slice(5)==="01":r[0].slice(0,4)!==disp[i-1][0].slice(0,4))){
       var x=L+i*step;
       s+='<line x1="'+x.toFixed(1)+'" y1="'+pT+'" x2="'+x.toFixed(1)+'" y2="'+mB+'" stroke="#1a2639" stroke-width="1"/>';
     }
   });
   /* price panel */
-  s+=txt(L,pT-8,"月K・均線（5／10／20／50月）","start","#8fa0b5",tfs,true);
+  s+=txt(L,pT-8,unit+"K・均線（"+periods.join("／")+unit+"）","start","#8fa0b5",tfs,true);
   for(var g=0;g<=4;g++){
     var v=lo+(hi-lo)*g/4,y=Y(v);
     s+=gridLine(y)+txt(L-8,y+fs*0.35,fmt(v,0),"end","#8fa0b5",fs);
@@ -1159,16 +1161,16 @@ function monthkSVG(key,calc){
   disp.forEach(function(r,i){
     var up=r[4]>=r[1],col=up?"#f6465d":"#1fc98b",x=X(i);
     var prevClose=rows[start+i-1][4],chg=(r[4]/prevClose-1)*100;
-    s+="<g><title>"+r[0]+"　開 "+fmt(r[1],2)+"・高 "+fmt(r[2],2)+"・低 "+fmt(r[3],2)+"・收 "+fmt(r[4],2)+"・月漲跌 "+signed(chg,2)+"%</title>";
+    s+="<g><title>"+r[0]+"　開 "+fmt(r[1],2)+"・高 "+fmt(r[2],2)+"・低 "+fmt(r[3],2)+"・收 "+fmt(r[4],2)+"・"+unit+"漲跌 "+signed(chg,2)+"%</title>";
     s+='<line x1="'+x.toFixed(1)+'" y1="'+Y(r[2]).toFixed(1)+'" x2="'+x.toFixed(1)+'" y2="'+Y(r[3]).toFixed(1)+'" stroke="'+col+'" stroke-width="'+(mob?1.8:1.6)+'"/>';
     var y1=Y(Math.max(r[1],r[4])),y2=Y(Math.min(r[1],r[4]));
     s+='<rect x="'+(x-cw/2).toFixed(1)+'" y="'+y1.toFixed(1)+'" width="'+cw.toFixed(1)+'" height="'+Math.max(2,y2-y1).toFixed(1)+'" fill="'+col+'"/>';
     s+="</g>";
   });
-  [["ma5","#facc15"],["ma10","#38bdf8"],["ma20","#e879f9"],["ma50","#f97316"]].forEach(function(mc){
+  periods.forEach(function(p){
     var pts=[];
-    for(var i=0;i<60;i++){var v=calc[mc[0]][start+i];if(v!=null)pts.push(X(i).toFixed(1)+","+Y(v).toFixed(1));}
-    s+='<polyline points="'+pts.join(" ")+'" fill="none" stroke="'+mc[1]+'" stroke-width="1.1" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>';
+    for(var i=0;i<dispN;i++){var v=calc["ma"+p][start+i];if(v!=null)pts.push(X(i).toFixed(1)+","+Y(v).toFixed(1));}
+    s+='<polyline points="'+pts.join(" ")+'" fill="none" stroke="'+MK_MA_COLS[p]+'" stroke-width="1.1" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>';
   });
   /* KD panel */
   s+=txt(L,kT-8,"KD（9,3,3）","start","#8fa0b5",tfs,true);
@@ -1179,7 +1181,7 @@ function monthkSVG(key,calc){
   });
   [["k","#facc15"],["d","#38bdf8"]].forEach(function(mc){
     var pts=[];
-    for(var i=0;i<60;i++)pts.push(X(i).toFixed(1)+","+KY(calc[mc[0]][start+i]).toFixed(1));
+    for(var i=0;i<dispN;i++)pts.push(X(i).toFixed(1)+","+KY(calc[mc[0]][start+i]).toFixed(1));
     s+='<polyline points="'+pts.join(" ")+'" fill="none" stroke="'+mc[1]+'" stroke-width="1.1" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>';
   });
   /* MACD panel */
@@ -1189,64 +1191,69 @@ function monthkSVG(key,calc){
     s+='<line x1="'+L+'" y1="'+y.toFixed(1)+'" x2="'+(W-R)+'" y2="'+y.toFixed(1)+'" stroke="'+(v===0?"#3a4a61":"#223146")+'" stroke-width="1"/>'+
        txt(L-8,y+fs*0.35,fmt(v,0),"end","#8fa0b5",fs);
   });
-  for(var i2=0;i2<60;i2++){
+  for(var i2=0;i2<dispN;i2++){
     var hv=calc.hist[start+i2],y0=MY(0),y1=MY(hv);
     s+='<rect x="'+(X(i2)-cw/2).toFixed(1)+'" y="'+Math.min(y0,y1).toFixed(1)+'" width="'+cw.toFixed(1)+'" height="'+Math.max(1.5,Math.abs(y1-y0)).toFixed(1)+'" fill="'+(hv>=0?"#f6465d":"#1fc98b")+'" fill-opacity="0.85"/>';
   }
   [["dif","#f5b921"],["dea","#c084fc"]].forEach(function(mc){
     var pts=[];
-    for(var i=0;i<60;i++)pts.push(X(i).toFixed(1)+","+MY(calc[mc[0]][start+i]).toFixed(1));
+    for(var i=0;i<dispN;i++)pts.push(X(i).toFixed(1)+","+MY(calc[mc[0]][start+i]).toFixed(1));
     s+='<polyline points="'+pts.join(" ")+'" fill="none" stroke="'+mc[1]+'" stroke-width="1.1" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>';
   });
   /* x labels */
   disp.forEach(function(r,i){
-    if(r[0].slice(5)==="01")s+=txt(X(i),mB+fs+10,r[0].slice(0,4),"middle","#8fa0b5",fs);
+    var newYear=unit==="月"?r[0].slice(5)==="01":(i===0||r[0].slice(0,4)!==disp[i-1][0].slice(0,4));
+    if(newYear&&(unit==="月"||i>10))s+=txt(X(i),mB+fs+10,r[0].slice(0,4),"middle","#8fa0b5",fs);
   });
-  s+=txt(W-R,mB+fs+10,disp[59][0].slice(2).replace("-","/"),"end","#f5b921",fs,true);
+  s+=txt(W-R,mB+fs+10,disp[dispN-1][0].slice(2).replace(/-/g,"/"),"end","#f5b921",fs,true);
   return s+"</svg>";
 }
 function monthkSection(){
-  var key=state.monthk==="otc"?"otc":"taiex",m=MONTHK[key],rows=m.rows,calc=monthkCalc(rows);
+  var key=state.monthk==="otc"?"otc":"taiex",m=MONTHK[key];
+  var weekly=state.monthkPeriod==="week"&&m.weekly&&m.weekly.length>200;
+  var rows=weekly?m.weekly:m.rows,periods=weekly?[5,10,20,50,100,200]:[5,10,20,50];
+  var unit=weekly?"週":"月",dispN=weekly?260:60;
+  var calc=monthkCalc(rows,periods);
   var n=rows.length,last=rows[n-1],prev=rows[n-2],close=last[4];
-  var ma={5:calc.ma5[n-1],10:calc.ma10[n-1],20:calc.ma20[n-1],50:calc.ma50[n-1]};
+  var ma={};periods.forEach(function(p){ma[p]=calc["ma"+p][n-1]});
   var K=calc.k[n-1],D=calc.d[n-1],pK=calc.k[n-2];
   var dif=calc.dif[n-1],dea=calc.dea[n-1],hist=calc.hist[n-1],pHist=calc.hist[n-2];
-  var dec=key==="otc"?2:2,axisDec=key==="otc"?1:0;
+  var dec=2,axisDec=key==="otc"?1:0;
   var chg=(close/prev[4]-1)*100;
   function dist(v){return (close/v-1)*100}
-  var h='<h2>加權／櫃買指數・月K線圖</h2><div class="sub">近 60 個月（'+rows[n-60][0].replace("-","/")+'–'+last[0].replace("-","/")+'），截至 <b class="num">'+MONTHK.asOf+'</b> 收盤；均線 5／10／20／50 月、KD（9,3,3）、MACD（4,9,3），指標以 2015 年起月資料計算。紅漲綠跌，游標停 K 棒看開高低收。</div>';
-  h+=seg("monthk",[["taiex","加權指數"],["otc","櫃買指數"]],key);
-  var maCols={5:"#facc15",10:"#38bdf8",20:"#e879f9",50:"#f97316"};
-  var legend='<div class="mklegend">'+[5,10,20,50].map(function(p){
-    return '<span><i style="background:'+maCols[p]+'"></i>'+p+'月線 <b class="num">'+fmt(ma[p],axisDec)+'</b> <span class="num '+cls(dist(ma[p]))+'">'+signed(dist(ma[p]),1)+'%</span></span>';
+  var h='<h2>加權／櫃買指數・'+unit+'K線圖</h2><div class="sub">近 '+dispN+' '+unit+'（'+rows[n-dispN][0].replace(/-/g,"/")+'–'+last[0].replace(/-/g,"/")+'），截至 <b class="num">'+MONTHK.asOf+'</b> 收盤；均線 '+periods.join("／")+' '+unit+'、KD（9,3,3）、MACD（4,9,3），指標以 2015 年起'+unit+'資料計算。紅漲綠跌，游標停 K 棒看開高低收。</div>';
+  h+='<div style="display:flex;gap:8px"><div style="flex:1">'+seg("monthkPeriod",[["week","週K"],["month","月K"]],weekly?"week":"month")+'</div><div style="flex:2">'+seg("monthk",[["taiex","加權指數"],["otc","櫃買指數"]],key)+'</div></div>';
+  var legend='<div class="mklegend">'+periods.map(function(p){
+    return '<span><i style="background:'+MK_MA_COLS[p]+'"></i>'+p+unit+'線 <b class="num">'+fmt(ma[p],axisDec)+'</b> <span class="num '+cls(dist(ma[p]))+'">'+signed(dist(ma[p]),1)+'%</span></span>';
   }).join("")+
     '<span><i style="background:#facc15"></i>K <b class="num">'+fmt(K,1)+'</b></span>'+
     '<span><i style="background:#38bdf8"></i>D <b class="num">'+fmt(D,1)+'</b></span>'+
     '<span><i style="background:#f5b921"></i>DIF <b class="num">'+fmt(dif,axisDec)+'</b></span>'+
     '<span><i style="background:#c084fc"></i>MACD <b class="num">'+fmt(dea,axisDec)+'</b></span>'+
     '<span>OSC <b class="num '+cls(hist)+'">'+signed(hist,axisDec)+'</b></span></div>';
-  var stats='<div class="mkstats"><span>'+m.name+' '+last[0].replace("-","/")+'</span>'+
+  var stats='<div class="mkstats"><span>'+m.name+' '+last[0].replace(/-/g,"/")+(weekly?" 當週":"")+'</span>'+
     '<span>開 <b class="num">'+fmt(last[1],dec)+'</b></span><span>高 <b class="num">'+fmt(last[2],dec)+'</b></span>'+
     '<span>低 <b class="num">'+fmt(last[3],dec)+'</b></span><span>收 <b class="num">'+fmt(close,dec)+'</b></span>'+
-    '<span>月漲跌 <b class="num '+cls(chg)+'">'+signed(chg,2)+'%</b></span></div>';
-  h+='<div class="gaugecard monthk">'+legend+monthkSVG(key,calc)+stats+"</div>";
-  var longTxt=close>=ma[20]&&close>=ma[50]?"還站在 20 月線與 50 月線之上，長線趨勢還沒翻空"
-    :close<ma[20]&&close>=ma[50]?"已跌破 20 月線、但還站在 50 月線之上，長線的底還在，中期先轉弱"
-    :close<ma[50]&&close>=ma[20]?"站回 20 月線、但還在 50 月線之下，長線還沒完全修復"
-    :"已跌破 20 月線與 50 月線，長線趨勢轉弱";
-  var shortTxt=close<ma[5]&&close<ma[10]?"短線在 5 月線與 10 月線之下"
-    :close>=ma[5]&&close>=ma[10]?"短線站在 5 月線與 10 月線之上"
-    :"短線在 5 月線與 10 月線之間";
+    '<span>'+unit+'漲跌 <b class="num '+cls(chg)+'">'+signed(chg,2)+'%</b></span></div>';
+  h+='<div class="gaugecard monthk">'+legend+monthkSVG(key,calc,{rows:rows,dispN:dispN,periods:periods,unit:unit})+stats+"</div>";
+  var lp=weekly?50:20,lp2=weekly?200:50;
+  var longTxt=close>=ma[lp]&&close>=ma[lp2]?"還站在 "+lp+" "+unit+"線與 "+lp2+" "+unit+"線之上，長線趨勢還沒翻空"
+    :close<ma[lp]&&close>=ma[lp2]?"已跌破 "+lp+" "+unit+"線、但還站在 "+lp2+" "+unit+"線之上，長線的底還在，中期先轉弱"
+    :close<ma[lp2]&&close>=ma[lp]?"站回 "+lp+" "+unit+"線、但還在 "+lp2+" "+unit+"線之下，長線還沒完全修復"
+    :"已跌破 "+lp+" "+unit+"線與 "+lp2+" "+unit+"線，長線趨勢轉弱";
+  var shortTxt=close<ma[5]&&close<ma[10]?"短線在 5 "+unit+"線與 10 "+unit+"線之下"
+    :close>=ma[5]&&close>=ma[10]?"短線站在 5 "+unit+"線與 10 "+unit+"線之上"
+    :"短線在 5 "+unit+"線與 10 "+unit+"線之間";
   var kdZone=K>=80?"K 值在 80 以上的高檔區，屬於過熱／鈍化區":K<=20?"K 值在 20 以下的低檔區，屬於超賣區":"K 值在中段";
-  var kdTxt="月KD 的 K 值 "+fmt(K,1)+"、D 值 "+fmt(D,1)+"，K "+(K<D?"在 D 之下":"在 D 之上")+"且較上月"+(K<pK?"下降":"上升")+"，"+kdZone+
+  var kdTxt=unit+"KD 的 K 值 "+fmt(K,1)+"、D 值 "+fmt(D,1)+"，K "+(K<D?"在 D 之下":"在 D 之上")+"且較上"+unit+(K<pK?"下降":"上升")+"，"+kdZone+
     (K<D?"；K 向上穿越 D 之前，中期動能都還算偏弱":"；K 還在 D 之上，中期動能尚未轉弱")+"。";
   var macdTxt="MACD 柱狀體 "+signed(hist,axisDec)+"，"+
-    (hist>=0?(hist<pHist?"還在零軸之上、但較上月縮小，代表上漲動能快速退潮，還沒正式翻空":"在零軸之上且較上月擴大，上漲動能還在增強")
-      :(pHist>=0?"剛跌破零軸（DIF 下穿 MACD 訊號線），中期動能正式轉弱":(hist>pHist?"在零軸之下、但較上月縮小，下跌動能開始收斂":"在零軸之下且較上月擴大，下跌動能還在增強")))+"。";
-  var watch=[5,10,20,50].filter(function(p){return ma[p]>close}).sort(function(a,b){return ma[a]-ma[b]})[0];
-  var watchTxt=watch?"月底收盤若能站回 "+watch+" 月線（"+fmt(ma[watch],axisDec)+"），訊號才算扭轉；若收在它之下，就要把這根月K 當成趨勢轉弱的確認。"
-    :"月底收盤若能守住 5 月線（"+fmt(ma[5],axisDec)+"），短線強勢才算延續；跌破就要留意轉弱。";
-  var plainHtml=plain("<b>"+m.name+"</b>目前收 <b class=\"num\">"+fmt(close,dec)+"</b>，"+longTxt+"（距 20 月線 <span class=\"num "+cls(dist(ma[20]))+"\">"+signed(dist(ma[20]),1)+"%</span>、距 50 月線 <span class=\"num "+cls(dist(ma[50]))+"\">"+signed(dist(ma[50]),1)+"%</span>）；"+shortTxt+"，5 月線"+(ma[5]<ma[10]?"已低於":"還高於")+" 10 月線。"+
+    (hist>=0?(hist<pHist?"還在零軸之上、但較上"+unit+"縮小，代表上漲動能快速退潮，還沒正式翻空":"在零軸之上且較上"+unit+"擴大，上漲動能還在增強")
+      :(pHist>=0?"剛跌破零軸（DIF 下穿 MACD 訊號線），中期動能正式轉弱":(hist>pHist?"在零軸之下、但較上"+unit+"縮小，下跌動能開始收斂":"在零軸之下且較上"+unit+"擴大，下跌動能還在增強")))+"。";
+  var watch=periods.filter(function(p){return ma[p]>close}).sort(function(a,b){return ma[a]-ma[b]})[0];
+  var watchTxt=watch?unit+"底收盤若能站回 "+watch+" "+unit+"線（"+fmt(ma[watch],axisDec)+"），訊號才算扭轉；若收在它之下，就要把這根"+unit+"K 當成趨勢轉弱的確認。"
+    :unit+"底收盤若能守住 5 "+unit+"線（"+fmt(ma[5],axisDec)+"），短線強勢才算延續；跌破就要留意轉弱。";
+  var plainHtml=plain("<b>"+m.name+"</b>目前收 <b class=\"num\">"+fmt(close,dec)+"</b>，"+longTxt+"（距 "+lp+" "+unit+"線 <span class=\"num "+cls(dist(ma[lp]))+"\">"+signed(dist(ma[lp]),1)+"%</span>、距 "+lp2+" "+unit+"線 <span class=\"num "+cls(dist(ma[lp2]))+"\">"+signed(dist(ma[lp2]),1)+"%</span>）；"+shortTxt+"，5 "+unit+"線"+(ma[5]<ma[10]?"已低於":"還高於")+" 10 "+unit+"線。"+
     kdTxt+macdTxt+
     watchTxt);
   return {main:h,plain:plainHtml};
