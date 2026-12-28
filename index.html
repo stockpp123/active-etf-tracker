@@ -135,6 +135,7 @@ a{color:#7db4ff}
 .curtag{background:var(--accent);color:#141922;border-radius:999px;font-size:12px;font-weight:700;padding:2px 9px;margin-left:8px;vertical-align:3px}
 .monthk{padding:10px 12px}
 .monthk svg{width:94%;margin:0 auto}
+.mkzoom{cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none}.mkzoom:active{cursor:grabbing}.mkzoom svg{display:block}.mkreset{float:right;background:var(--panel2,#16202f);color:var(--dim);border:1px solid var(--border,#223146);border-radius:6px;padding:2px 10px;font-size:12px;cursor:pointer}.mkreset:hover{color:var(--text)}
 .mklegend{display:flex;flex-wrap:wrap;gap:3px 14px;font-size:12.5px;color:var(--dim);line-height:1.5}
 .mklegend b{color:var(--text)}
 .mklegend i{display:inline-block;width:16px;height:2px;border-radius:1px;vertical-align:middle;margin-right:5px}
@@ -629,7 +630,7 @@ table.ftbl tbody tr:hover td{background:rgba(255,255,255,.025)}
 </div>
 <script>
 var DATA=null;
-var state = {view:"home", etf:"00981A", scope:"ALL", dir:"buy", sort:"lots", q:"", stock:null, prev:null, wind:"gauge", windIdx:"otc", windRange:"1m", monthk:"taiex", monthkPeriod:"month", winEtf:"00981A", win:"1", trustWin:"1", trustSort:"amt", revRange:"36", trustDate:null, trustExpand:false, stockTab:"flow", flowTab:"trust", marginRange:"3m", scanDate:null, scanSort:"volRatio", scanMinVol:500, scanMinPrice:50, scanMode:"robustB", mscanMonth:null, mscanSort:"volRatio", mscanMinAvgVol:500, mscanMinPrice:50, s333Date:null, s333Sort:"breakoutPct", s333Breakout:"200", s318Date:null, s318Sort:"breakoutPct", s715Date:null, s715Sort:"revYoy", s715ShowAll:false, s118Date:null, s118Sort:"exceedPct", s118Vol:"vol500", macdDate:null, macdSort:"volRatio", robustDate:null, robustSort:"score", opt:null, warrantDate:null, warrantType:"all", warrantQ:"", warrantOpen:null, tdccDir:"gain", tdccStreakOnly:false,wchgExpand:false,wchgSignalOnly:false,wchgTripleOnly:false};
+var state = {view:"home", etf:"00981A", scope:"ALL", dir:"buy", sort:"lots", q:"", stock:null, prev:null, wind:"gauge", windIdx:"otc", windRange:"1m", monthk:"taiex", monthkPeriod:"month", mkStart:null, mkCount:null, winEtf:"00981A", win:"1", trustWin:"1", trustSort:"amt", revRange:"36", trustDate:null, trustExpand:false, stockTab:"flow", flowTab:"trust", marginRange:"3m", scanDate:null, scanSort:"volRatio", scanMinVol:500, scanMinPrice:50, scanMode:"robustB", mscanMonth:null, mscanSort:"volRatio", mscanMinAvgVol:500, mscanMinPrice:50, s333Date:null, s333Sort:"breakoutPct", s333Breakout:"200", s318Date:null, s318Sort:"breakoutPct", s715Date:null, s715Sort:"revYoy", s715ShowAll:false, s118Date:null, s118Sort:"exceedPct", s118Vol:"vol500", macdDate:null, macdSort:"volRatio", robustDate:null, robustSort:"score", opt:null, warrantDate:null, warrantType:"all", warrantQ:"", warrantOpen:null, tdccDir:"gain", tdccStreakOnly:false,wchgExpand:false,wchgSignalOnly:false,wchgTripleOnly:false};
 var app = document.getElementById("app");
 /* 深連結：公開連結（muse.ai/s/…）轉址／外殼載入時，網址 hash 不會進到頁面裡，
    只帶 #stock/3036 貼給別人會落在總覽。所以複製連結以 query 為主：
@@ -798,6 +799,7 @@ function jumpScroll(y){function go(){try{window.scrollTo({top:y||0,left:0,behavi
 function bindSegs(){
   Array.prototype.forEach.call(document.querySelectorAll("[data-seg]"),function(b){
     b.onclick=function(){var k=b.getAttribute("data-seg");state[k]=b.getAttribute("data-val");
+      if(k==="monthk"||k==="monthkPeriod"){state.mkStart=null;state.mkCount=null}
       if(k==="trustWin"||k==="trustDate"||k==="trustSort")state.trustExpand=false;render()};});
   Array.prototype.forEach.call(document.querySelectorAll("[data-trustexpand]"),function(b){
     b.onclick=function(){state.trustExpand=!state.trustExpand;render()};});
@@ -826,6 +828,7 @@ function bindSegs(){
     el.onclick=toggle;
     el.onkeydown=function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();toggle()}};
   });
+  if(typeof bindMonthkZoom==="function")bindMonthkZoom();
 }
 function flowCard(f){
   var max=Math.max.apply(null,f.bars.map(Math.abs).concat([1]));
@@ -951,7 +954,7 @@ function windChartSVG(){
   function Y(v){return T+(hi-v)/(hi-lo)*(Hh-T-B)}
   var step=(W-L-R)/pts.length;
   var bandCol={"強風循環":"rgba(246,70,93,.17)","循環交界":"rgba(148,163,184,.15)","無風循環":"rgba(31,201,139,.14)"};
-  var s='<svg viewBox="0 0 '+W+' '+Hh+'" role="img" aria-label="'+(idx==="otc"?"櫃買":"加權")+'指數歷史線圖：指數白線、20 日均線黃線、上下 2% 通道虛線，彩點為當日風度，背景色帶為風度循環">';
+  var s='<svg data-mkl="'+cfg.L+'" data-mkw="'+cfg.W+'" data-mkr="'+cfg.R+'" viewBox="0 0 '+W+' '+Hh+'" role="img" aria-label="'+(idx==="otc"?"櫃買":"加權")+'指數歷史線圖：指數白線、20 日均線黃線、上下 2% 通道虛線，彩點為當日風度，背景色帶為風度循環">';
   /* 循環背景色帶：連續同循環合併成一帶 */
   for(var i=0;i<pts.length;){
     var j=i;while(j+1<pts.length&&pts[j+1].cycle===pts[i].cycle)j++;
@@ -1116,7 +1119,7 @@ function monthkCalc(rows,periods){
 }
 var MK_MA_COLS={5:"#facc15",10:"#38bdf8",20:"#e879f9",50:"#f97316",100:"#a3e635",200:"#e5e7eb"};
 function monthkSVG(key,calc,opt){
-  var rows=opt.rows,dispN=Math.min(opt.dispN,rows.length),start=rows.length-dispN,disp=rows.slice(start);
+  var rows=opt.rows,dispN=Math.min(opt.dispN,rows.length),start=opt.start!=null?Math.max(0,Math.min(opt.start,rows.length-dispN)):rows.length-dispN,disp=rows.slice(start,start+dispN);
   var periods=opt.periods,unit=opt.unit;
   /* 月K放大：吃滿欄寬，主圖／KD／MACD 都給足高度，K棒拉開；字級維持小 */
   var mob=window.matchMedia&&window.matchMedia("(max-width:680px)").matches;
@@ -1160,7 +1163,7 @@ function monthkSVG(key,calc,opt){
   }
   disp.forEach(function(r,i){
     var up=r[4]>=r[1],col=up?"#f6465d":"#1fc98b",x=X(i);
-    var prevClose=rows[start+i-1][4],chg=(r[4]/prevClose-1)*100;
+    var prevClose=start+i>0?rows[start+i-1][4]:r[1],chg=(r[4]/prevClose-1)*100;
     s+="<g><title>"+r[0]+"　開 "+fmt(r[1],2)+"・高 "+fmt(r[2],2)+"・低 "+fmt(r[3],2)+"・收 "+fmt(r[4],2)+"・"+unit+"漲跌 "+signed(chg,2)+"%</title>";
     s+='<line x1="'+x.toFixed(1)+'" y1="'+Y(r[2]).toFixed(1)+'" x2="'+x.toFixed(1)+'" y2="'+Y(r[3]).toFixed(1)+'" stroke="'+col+'" stroke-width="'+(mob?1.8:1.6)+'"/>';
     var y1=Y(Math.max(r[1],r[4])),y2=Y(Math.min(r[1],r[4]));
@@ -1208,11 +1211,98 @@ function monthkSVG(key,calc,opt){
   s+=txt(W-R,mB+fs+10,disp[dispN-1][0].slice(2).replace(/-/g,"/"),"end","#f5b921",fs,true);
   return s+"</svg>";
 }
+
+function bindMonthkZoom(){
+  var el=document.getElementById("mkZoom");if(!el||el.__mkBound)return;el.__mkBound=true;
+  var total=+el.getAttribute("data-total"),defN=+el.getAttribute("data-def");
+  var raf=0;
+  function clampWin(start,count){
+    count=Math.max(20,Math.min(total,Math.round(count)));
+    start=Math.max(0,Math.min(total-count,Math.round(start)));
+    return [start,count];
+  }
+  function apply(start,count){
+    var w=clampWin(start,count);state.mkStart=w[0];state.mkCount=w[1];
+    if(raf)return;raf=requestAnimationFrame(function(){raf=0;
+      var col=document.querySelector(".monthkcol");if(!col)return;
+      var sec=monthkSection();col.innerHTML=sec.main;
+      var mp=document.querySelector(".mplain");if(mp)mp.innerHTML=sec.plain;
+      bindSegs();
+    });
+  }
+  function reset(){state.mkStart=null;state.mkCount=null;apply(total-Math.min(defN,total),Math.min(defN,total));state.mkStart=null;state.mkCount=null;}
+  var rb=document.getElementById("mkReset");
+  if(rb)rb.onclick=function(e){e.stopPropagation();reset()};
+  function fracOf(clientX){
+    var svg=el.querySelector("svg"),rect=el.getBoundingClientRect();
+    var L=svg?+svg.getAttribute("data-mkl"):62,W=svg?+svg.getAttribute("data-mkw"):800,R=svg?+svg.getAttribute("data-mkr"):14;
+    var f=((clientX-rect.left)/rect.width-L/W)/((W-L-R)/W);
+    return Math.max(0,Math.min(1,f));
+  }
+  el.addEventListener("wheel",function(e){
+    e.preventDefault();
+    var count=state.mkCount!=null?state.mkCount:Math.min(defN,total);
+    var start=state.mkStart!=null?state.mkStart:total-count;
+    var d=e.deltaMode===1?e.deltaY*33:e.deltaY;
+    var factor=Math.exp(d*0.0016);
+    var f=fracOf(e.clientX),anchor=start+f*count;
+    var nc=Math.max(20,Math.min(total,count*factor));
+    apply(anchor-f*nc,nc);
+  },{passive:false});
+  el.addEventListener("dblclick",function(e){e.preventDefault();reset()});
+  /* drag pan (mouse + single touch horizontal) */
+  var drag=null;
+  el.addEventListener("pointerdown",function(e){
+    if(e.target&&e.target.id==="mkReset")return;
+    if(drag&&drag.id!==e.pointerId){drag=null;return} /* second finger: pinch takes over */
+    var count=state.mkCount!=null?state.mkCount:Math.min(defN,total);
+    drag={id:e.pointerId,x0:e.clientX,y0:e.clientY,start:state.mkStart!=null?state.mkStart:total-count,count:count,moved:false,cancel:false};
+  });
+  window.addEventListener("pointermove",function(e){
+    if(!drag||e.pointerId!==drag.id||drag.cancel)return;
+    var dx=e.clientX-drag.x0,dy=e.clientY-drag.y0;
+    if(!drag.moved){
+      if(Math.abs(dy)>Math.abs(dx)&&Math.abs(dy)>8){drag.cancel=true;return}
+      if(Math.abs(dx)<4)return;
+      drag.moved=true;
+    }
+    var rect=el.getBoundingClientRect();
+    var barsPerPx=drag.count/Math.max(1,rect.width*0.85);
+    apply(drag.start-dx*barsPerPx,drag.count);
+  });
+  function endDrag(e){if(drag&&e.pointerId===drag.id)drag=null}
+  window.addEventListener("pointerup",endDrag);
+  window.addEventListener("pointercancel",endDrag);
+  /* pinch zoom */
+  var pinch=null;
+  el.addEventListener("touchstart",function(e){
+    if(e.touches.length===2){
+      drag=null;
+      var count=state.mkCount!=null?state.mkCount:Math.min(defN,total);
+      pinch={d0:Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY),
+        cx:(e.touches[0].clientX+e.touches[1].clientX)/2,
+        start:state.mkStart!=null?state.mkStart:total-count,count:count};
+    }
+  },{passive:true});
+  el.addEventListener("touchmove",function(e){
+    if(pinch&&e.touches.length===2){
+      e.preventDefault();
+      var d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+      if(d<10)return;
+      var f=fracOf(pinch.cx),anchor=pinch.start+f*pinch.count;
+      var nc=Math.max(20,Math.min(total,pinch.count*pinch.d0/d));
+      apply(anchor-f*nc,nc);
+    }
+  },{passive:false});
+  el.addEventListener("touchend",function(e){if(e.touches.length<2)pinch=null},{passive:true});
+}
 function monthkSection(){
   var key=state.monthk==="otc"?"otc":"taiex",m=MONTHK[key];
   var weekly=state.monthkPeriod==="week"&&m.weekly&&m.weekly.length>200;
   var rows=weekly?m.weekly:m.rows,periods=weekly?[5,10,20,50,100,200]:[5,10,20,50];
-  var unit=weekly?"週":"月",dispN=weekly?260:60;
+  var unit=weekly?"週":"月",defN=weekly?260:60;
+  var dispN=state.mkCount!=null?Math.max(20,Math.min(state.mkCount,rows.length)):Math.min(defN,rows.length);
+  var mkStart=state.mkStart!=null?Math.max(0,Math.min(state.mkStart,rows.length-dispN)):rows.length-dispN;
   var calc=monthkCalc(rows,periods);
   var n=rows.length,last=rows[n-1],prev=rows[n-2],close=last[4];
   var ma={};periods.forEach(function(p){ma[p]=calc["ma"+p][n-1]});
@@ -1221,7 +1311,7 @@ function monthkSection(){
   var dec=2,axisDec=key==="otc"?1:0;
   var chg=(close/prev[4]-1)*100;
   function dist(v){return (close/v-1)*100}
-  var h='<h2>加權／櫃買指數・'+unit+'K線圖</h2><div class="sub">近 '+dispN+' '+unit+'（'+rows[n-dispN][0].replace(/-/g,"/")+'–'+last[0].replace(/-/g,"/")+'），截至 <b class="num">'+MONTHK.asOf+'</b> 收盤；均線 '+periods.join("／")+' '+unit+'、KD（9,3,3）、MACD（4,9,3），指標以 2015 年起'+unit+'資料計算。紅漲綠跌，游標停 K 棒看開高低收。</div>';
+  var h='<h2>加權／櫃買指數・'+unit+'K線圖</h2><div class="sub">顯示 '+dispN+' '+unit+'（'+rows[mkStart][0].replace(/-/g,"/")+'–'+rows[mkStart+dispN-1][0].replace(/-/g,"/")+'），截至 <b class="num">'+MONTHK.asOf+'</b> 收盤；均線 '+periods.join("／")+' '+unit+'、KD（9,3,3）、MACD（4,9,3），指標以 2015 年起'+unit+'資料計算。紅漲綠跌，游標停 K 棒看開高低收；<b>滾輪縮放、拖曳平移、雙擊重置</b>（手機雙指縮放）。</div>';
   h+='<div style="display:flex;gap:8px"><div style="flex:1">'+seg("monthkPeriod",[["week","週K"],["month","月K"]],weekly?"week":"month")+'</div><div style="flex:2">'+seg("monthk",[["taiex","加權指數"],["otc","櫃買指數"]],key)+'</div></div>';
   var legend='<div class="mklegend">'+periods.map(function(p){
     return '<span><i style="background:'+MK_MA_COLS[p]+'"></i>'+p+unit+'線 <b class="num">'+fmt(ma[p],axisDec)+'</b> <span class="num '+cls(dist(ma[p]))+'">'+signed(dist(ma[p]),1)+'%</span></span>';
@@ -1235,7 +1325,7 @@ function monthkSection(){
     '<span>開 <b class="num">'+fmt(last[1],dec)+'</b></span><span>高 <b class="num">'+fmt(last[2],dec)+'</b></span>'+
     '<span>低 <b class="num">'+fmt(last[3],dec)+'</b></span><span>收 <b class="num">'+fmt(close,dec)+'</b></span>'+
     '<span>'+unit+'漲跌 <b class="num '+cls(chg)+'">'+signed(chg,2)+'%</b></span></div>';
-  h+='<div class="gaugecard monthk">'+legend+monthkSVG(key,calc,{rows:rows,dispN:dispN,periods:periods,unit:unit})+stats+"</div>";
+  h+='<div class="gaugecard monthk">'+legend+'<div id="mkZoom" class="mkzoom" data-total="'+n+'" data-start="'+mkStart+'" data-count="'+dispN+'" data-def="'+defN+'"><button type="button" class="mkreset" id="mkReset" title="回到預設顯示根數">重置</button>'+monthkSVG(key,calc,{rows:rows,dispN:dispN,start:mkStart,periods:periods,unit:unit})+"</div>"+stats+"</div>";
   var lp=weekly?50:20,lp2=weekly?200:50;
   var longTxt=close>=ma[lp]&&close>=ma[lp2]?"還站在 "+lp+" "+unit+"線與 "+lp2+" "+unit+"線之上，長線趨勢還沒翻空"
     :close<ma[lp]&&close>=ma[lp2]?"已跌破 "+lp+" "+unit+"線、但還站在 "+lp2+" "+unit+"線之上，長線的底還在，中期先轉弱"
