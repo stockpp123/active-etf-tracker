@@ -552,6 +552,11 @@ table.ftbl tbody tr:hover td{background:rgba(255,255,255,.025)}
 .secdet table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
 .secdet th,.secdet td{padding:6px 4px;border-bottom:1px solid var(--border);text-align:right}
 .secdet th:first-child,.secdet td:first-child{text-align:left}
+.secbrief{margin-top:12px;border:1px solid var(--border);background:var(--surface);border-radius:var(--radius);padding:14px 16px;line-height:1.75;font-size:15px}
+.secbrief h3{margin:0 0 6px;font-size:16.5px}
+.secbrief p{margin:2px 0;color:#c3d0e2}
+.secbrief b{color:var(--text)}
+.secbrief .blab{color:var(--accent);font-weight:800}
 .secchips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .secchip{border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:8px 14px;font-size:14.5px;font-weight:700}
 
@@ -4680,9 +4685,17 @@ function sectorCalc(){
               ret20:(a&&b)?(b/a-1)*100:null}});
     var reps=members.slice().sort(function(x,y){return y.share-x.share}).slice(0,3);
     var st=secStatus(cur.S,cur.drs5);
+    /* 狀態歷史：逐日算 S/狀態（最早可算日為第25個交易日，45日資料窗
+       最多回推20日）；連續天數＝今日狀態往前連續同狀態的交易日數，
+       盤中今日為即時估算、昨日為收盤正式值。 */
+    var hist=[];for(var k=25;k<=last;k++){var hv=(k===last)?cur:sVal(codes,k);
+      hist.push(hv?secStatus(hv.S,hv.drs5)[0]:null)}
+    var streak=0;for(var q=hist.length-1;q>=0;q--){if(hist[q]===st[0])streak++;else break}
+    var capped=(streak===hist.length);
+    var prevStatus=hist.length>1?hist[hist.length-2]:null;
     return {name:g.name,n:codes.length,rs20:cur.rs20,drs5:cur.drs5,today:cur.today,
             S:cur.S,traj:traj,rsTraj:rsTraj,members:members,reps:reps,
-            status:st[0],cls:st[1]};
+            status:st[0],cls:st[1],streak:streak,capped:capped,prevStatus:prevStatus};
   }).filter(Boolean);
   groups.sort(function(a,b){return b.rs20-a.rs20});
   groups.forEach(function(g,i){g.rank=i+1});
@@ -4712,12 +4725,38 @@ function sectorView(){
     +'・RS20 基準日 '+d.base20+'</div>';
   h+='<div class="secchips"><span class="secchip">領先 '+esc(lead.name)+'（RS20 '+signed(lead.rs20,2)+'%）</span>'
     +'<span class="secchip">末位 '+esc(tail.name)+'（RS20 '+signed(tail.rs20,2)+'%）</span></div>';
+  /* 簡評：依狀態連續天數與昨日狀態自動生成，盤中隨即時估算更新 */
+  function secDays(g){return '第'+g.streak+(g.capped?'+':'')+'天'}
+  function secNames(list,fn){return list.map(fn).join('、')}
+  var firstDay=d.groups.filter(function(g){return g.streak===1&&(g.status==="強勢領先"||g.status==="初步轉強")});
+  var strongRun=d.groups.filter(function(g){return g.status==="強勢領先"})
+    .sort(function(a,b){return b.streak-a.streak});
+  var fade=d.groups.filter(function(g){return g.prevStatus==="強勢領先"&&g.status!=="強勢領先"});
+  var newWeak=d.groups.filter(function(g){return g.streak===1&&(g.status==="轉弱"||g.status==="弱勢落後")});
+  var lagging=d.groups.filter(function(g){return g.status==="弱勢落後"});
+  h+='<div class="secbrief"><h3>簡評 <span class="dim" style="font-size:13px;font-weight:500">'
+    +(d.live?('盤中估算 '+esc(d.live.quoteTime)):(d.date+' 收盤'))+'</span></h3>'
+    +'<p><span class="blab">領先／末位</span> <b>'+esc(lead.name)+'</b> RS20 '+signed(lead.rs20,2)+'%，'+lead.status+'・'+secDays(lead)
+    +'；末位 <b>'+esc(tail.name)+'</b> RS20 '+signed(tail.rs20,2)+'%，'+tail.status+'・'+secDays(tail)+'。</p>'
+    +'<p><span class="blab">第一天</span> '+(firstDay.length
+      ?('今天剛轉強：'+secNames(firstDay,function(g){return '<b>'+esc(g.name)+'</b>（'+g.status+'，昨日'+g.prevStatus+'）'})+'。')
+      :'今天沒有族群剛進入強勢領先／初步轉強。')+'</p>'
+    +'<p><span class="blab">強勢連續</span> '+(strongRun.length
+      ?secNames(strongRun.slice(0,5),function(g){return '<b>'+esc(g.name)+'</b> '+secDays(g)})
+        +(strongRun.length>5?' 等共 '+strongRun.length+' 個族群強勢領先。':'。')
+      :'目前沒有強勢領先族群。')+'</p>'
+    +'<p><span class="blab">退潮／轉弱</span> '
+    +(fade.length?('昨天強勢今天掉下來：'+secNames(fade,function(g){return '<b>'+esc(g.name)+'</b>（→'+g.status+'）'})+'。'):'昨天強勢的今天都守住。')
+    +(newWeak.length?(' 新進轉弱：'+secNames(newWeak,function(g){return '<b>'+esc(g.name)+'</b>（'+g.status+'・第一天）'})+'。'):'')+'</p>'
+    +(lagging.length?'<p><span class="blab">弱勢落後</span> '+secNames(lagging,function(g){return '<b>'+esc(g.name)+'</b> '+secDays(g)})
+      +'。回測顯示弱勢落後有均值回歸，不能解讀成未來續弱。</p>':'')
+    +'</div>';
   h+='<div class="secgrid">';
   d.groups.forEach(function(g){
     var arrow=g.traj.length>1&&g.traj[g.traj.length-1]>=g.traj[g.traj.length-2]?'↗':'↘';
     var barPos=Math.max(0,Math.min(100,(g.S+60)/120*100));
     h+='<article class="seccard '+g.cls+'"><h3>'+esc(g.name)
-      +' <span class="sectag">'+g.status+'</span></h3>'
+      +' <span class="sectag">'+g.status+'・第'+g.streak+(g.capped?'+':'')+'天</span></h3>'
       +'<div class="secsub">RS20 第 '+g.rank+'／'+d.groups.length+' 名・成分 '+g.n+' 檔</div>'
       +'<div class="secnote">'+g.status+'：RS20 '+signed(g.rs20,2)+'%，今日中位超額 '+signed(g.today,2)+'%。</div>'
       +'<div class="secbar" title="S '+signed(g.S,2)+'（刻度 -60～+60）"><i style="left:'+barPos+'%"></i></div>'
@@ -4749,6 +4788,8 @@ function sectorView(){
     +'S＝1×RS20＋0.25×ΔRS5＋1×今日中位超額（2026-12-29 回測改 RS 為主：RS20 預測力最強、ΔRS5 鑑別力弱），S 軌跡為近 20 個交易日逐日 S。'
     +'狀態：強勢領先（S≥30 且 ΔRS5≥0）、初步轉強（S≥10，或 S≥0 且 ΔRS5&gt;0）、邊界（-10&lt;S&lt;10 且未達初步轉強）、'
     +'轉弱（-30&lt;S≤-10）、弱勢落後（S≤-30）。注意：回測顯示弱勢落後族群有均值回歸（未來 60 日超額反而高於轉弱），不能解讀成未來續弱。代表股為族群內成交值占比前 3。'
+    +'卡片與簡評的「第N天」＝連續維持同一狀態的交易日數（逐日回算狀態，資料窗最多回推 20 日，達上限標「+」）；'
+    +'「第一天」＝昨天不在強勢領先／初步轉強、今天剛進入。盤中今日狀態為即時估算、昨日為收盤正式值，簡評隨盤中更新。'
     +'成分同輪動圖 32 群（同一檔可跨群），收盤價未還原除息與股數變動；盤中以鉅亨即時價估算今日值並標時間，'
     +'非盤中為最新收盤日正式值（19:45 管線滾動 FLOW 歷史後自動更新）。中位數對單一飆股不敏感，但成分少的族群（1～2 檔）就是個股本身，判讀要打折。僅供參考，不構成投資建議。</p></details>';
   app.innerHTML=h;bindSegs();
