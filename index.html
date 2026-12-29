@@ -4624,15 +4624,15 @@ function tdccView(){
    RS20＝成分股20日報酬中位數－加權20日報酬（百分點）
    今日中位超額＝成分股今日漲跌幅中位數－加權今日漲跌幅
    ΔRS5＝RS20－5交易日前RS20
-   S＝0.5×RS20＋0.5×ΔRS5＋2×今日中位超額；S軌跡為近20交易日逐日S
-   狀態：強勢領先 S≥15且ΔRS5≥0；初步轉強 S≥5或(S≥0且ΔRS5>0)；
-         邊界 -5<S<5（未達初步轉強）；轉弱 -15<S≤-5；弱勢落後 S≤-15 */
+   S＝1×RS20＋0.25×ΔRS5＋1×今日中位超額（2026-12-29回測改RS為主）；S軌跡為近20交易日逐日S
+   狀態：強勢領先 S≥30且ΔRS5≥0；初步轉強 S≥10或(S≥0且ΔRS5>0)；
+         邊界 -10<S<10（未達初步轉強）；轉弱 -30<S≤-10；弱勢落後 S≤-30（有均值回歸，不能解讀成未來續弱） */
 function secMedian(a){if(!a.length)return null;var b=a.slice().sort(function(x,y){return x-y});
   var m=Math.floor(b.length/2);return b.length%2?b[m]:(b[m-1]+b[m])/2}
-function secStatus(S,d){if(S>=15&&d>=0)return["強勢領先","st-strong"];
-  if(S>=3||(S>=0&&d>0))return["初步轉強","st-early"];
-  if(S>-5)return["邊界","st-edge"];
-  if(S>-15)return["轉弱","st-weak"];return["弱勢落後","st-lag"]}
+function secStatus(S,d){if(S>=30&&d>=0)return["強勢領先","st-strong"];
+  if(S>=10||(S>=0&&d>0))return["初步轉強","st-early"];
+  if(S>-10)return["邊界","st-edge"];
+  if(S>-30)return["轉弱","st-weak"];return["弱勢落後","st-lag"]}
 function sectorCalc(){
   if(typeof FLOW==="undefined"||!FLOW||!FLOW.history||typeof ROTDATA==="undefined"||!ROTDATA||!ROTDATA.groups)return null;
   var H=FLOW.history.slice().sort(function(a,b){return a.date<b.date?-1:1});
@@ -4664,7 +4664,7 @@ function sectorCalc(){
     return secMedian(ch)-((mktClose(i)/mkt[H[prev].date]-1)*100)}
   function sVal(codes,i){var r=rs20(codes,i),r5=rs20(codes,i-5),t=todayEx(codes,i);
     if(r==null||r5==null||t==null)return null;
-    return {rs20:r,drs5:r-r5,today:t,S:0.5*r+0.5*(r-r5)+2*t}}
+    return {rs20:r,drs5:r-r5,today:t,S:r+0.25*(r-r5)+t}}
   var groups=ROTDATA.groups.map(function(g){
     var codes=g.constituents.map(function(c){return c[0]});
     var cur=sVal(codes,last);if(!cur)return null;
@@ -4715,12 +4715,12 @@ function sectorView(){
   h+='<div class="secgrid">';
   d.groups.forEach(function(g){
     var arrow=g.traj.length>1&&g.traj[g.traj.length-1]>=g.traj[g.traj.length-2]?'↗':'↘';
-    var barPos=Math.max(0,Math.min(100,(g.S+30)/60*100));
+    var barPos=Math.max(0,Math.min(100,(g.S+60)/120*100));
     h+='<article class="seccard '+g.cls+'"><h3>'+esc(g.name)
       +' <span class="sectag">'+g.status+'</span></h3>'
       +'<div class="secsub">RS20 第 '+g.rank+'／'+d.groups.length+' 名・成分 '+g.n+' 檔</div>'
       +'<div class="secnote">'+g.status+'：RS20 '+signed(g.rs20,2)+'%，今日中位超額 '+signed(g.today,2)+'%。</div>'
-      +'<div class="secbar" title="S '+signed(g.S,2)+'（刻度 -30～+30）"><i style="left:'+barPos+'%"></i></div>'
+      +'<div class="secbar" title="S '+signed(g.S,2)+'（刻度 -60～+60）"><i style="left:'+barPos+'%"></i></div>'
       +'<div class="sectraj"><span>S軌跡 '+arrow+'</span>'+secSpark(g.traj,300,44,"#f5b921")+'</div>'
       +'<div class="seckv">'
       +'<div><div class="k">今日中位超額</div><div class="v">'+secNum(g.today)+'</div></div>'
@@ -4732,7 +4732,7 @@ function sectorView(){
         +' <span class="'+(m.chg>0?"sec-up":m.chg<0?"sec-down":"sec-flat")+'">'+signed(m.chg,2)+'%</span></span></button>'}).join("")
       +'</div>'
       +'<details class="secdet"><summary>展開證據（檢核／RS／S軌跡／全部代表股）</summary>'
-      +'<div class="secsub">檢核：成分 '+g.n+' 檔，RS20＝20日報酬中位數－加權20日報酬（'+d.base20+'→'+d.date+'）；S＝0.5×RS20＋0.5×ΔRS5＋2×今日中位超額。</div>'
+      +'<div class="secsub">檢核：成分 '+g.n+' 檔，RS20＝20日報酬中位數－加權20日報酬（'+d.base20+'→'+d.date+'）；S＝1×RS20＋0.25×ΔRS5＋1×今日中位超額。</div>'
       +'<div class="sectraj"><span>RS20軌跡</span>'+secSpark(g.rsTraj,300,44,"#f6465d")+'</div>'
       +'<table><thead><tr><th>代號 名稱</th><th>價格</th><th>今日%</th><th>20日%</th><th>成交占比%</th></tr></thead><tbody>'
       +g.members.slice().sort(function(x,y){return y.share-x.share}).map(function(m){
@@ -4746,9 +4746,9 @@ function sectorView(){
   h+='<details style="margin-top:16px"><summary style="cursor:pointer;font-weight:800;padding:10px 0;min-height:44px">算法與狀態門檻</summary>'
     +'<p class="sub" style="line-height:1.8">RS20＝族群成分股 20 日報酬中位數－加權指數 20 日報酬（百分點），卡片依 RS20 由高至低。'
     +'今日中位超額＝成分股今日漲跌幅中位數－加權今日漲跌幅。ΔRS5＝RS20 較 5 個交易日前變化。'
-    +'S＝0.5×RS20＋0.5×ΔRS5＋2×今日中位超額，S 軌跡為近 20 個交易日逐日 S。'
-    +'狀態：強勢領先（S≥15 且 ΔRS5≥0）、初步轉強（S≥5，或 S≥0 且 ΔRS5&gt;0）、邊界（-5&lt;S&lt;5 且未達初步轉強）、'
-    +'轉弱（-15&lt;S≤-5）、弱勢落後（S≤-15）。代表股為族群內成交值占比前 3。'
+    +'S＝1×RS20＋0.25×ΔRS5＋1×今日中位超額（2026-12-29 回測改 RS 為主：RS20 預測力最強、ΔRS5 鑑別力弱），S 軌跡為近 20 個交易日逐日 S。'
+    +'狀態：強勢領先（S≥30 且 ΔRS5≥0）、初步轉強（S≥10，或 S≥0 且 ΔRS5&gt;0）、邊界（-10&lt;S&lt;10 且未達初步轉強）、'
+    +'轉弱（-30&lt;S≤-10）、弱勢落後（S≤-30）。注意：回測顯示弱勢落後族群有均值回歸（未來 60 日超額反而高於轉弱），不能解讀成未來續弱。代表股為族群內成交值占比前 3。'
     +'成分同輪動圖 32 群（同一檔可跨群），收盤價未還原除息與股數變動；盤中以鉅亨即時價估算今日值並標時間，'
     +'非盤中為最新收盤日正式值（19:45 管線滾動 FLOW 歷史後自動更新）。中位數對單一飆股不敏感，但成分少的族群（1～2 檔）就是個股本身，判讀要打折。僅供參考，不構成投資建議。</p></details>';
   app.innerHTML=h;bindSegs();
