@@ -4742,36 +4742,45 @@ function sectorView(){
   /* 簡評：依狀態連續天數與昨日狀態自動生成，盤中隨即時估算更新 */
   function secDays(g){return '第'+g.streak+(g.capped?'+':'')+'天'}
   function secNames(list,fn){return list.map(fn).join('、')}
+  /* 狀態方向：弱勢落後<轉弱<邊界<初步轉強<強勢領先；第一天升級＝轉強、降級＝轉弱
+     （如 ABF載板 弱勢落後→轉弱 是往強的方向，標轉強第一天，不是新進轉弱） */
+  function secRank(st){return {"弱勢落後":0,"轉弱":1,"邊界":2,"初步轉強":3,"強勢領先":4}[st]}
+  function secDir(g){if(g.streak!==1||g.prevStatus==null)return "";
+    var d=secRank(g.status)-secRank(g.prevStatus);
+    return d>0?"↑轉強":d<0?"↓轉弱":""}
   /* 前5族群快速清單：點列捲到該族群卡片，盤中隨即時估算同步更新 */
   h+='<div class="sectop5"><h3>前5族群 <span class="dim" style="font-size:11.5px;font-weight:500">依 RS20・點列看卡片</span></h3>'
     +d.groups.slice(0,5).map(function(g){
       return '<button type="button" class="sectop5row" data-seccard="sec-card-'+g.rank+'">'
         +'<span class="rk">#'+g.rank+'</span>'
         +'<span class="nm">'+esc(g.name)+'</span>'
-        +'<span class="st '+g.cls+'"><span class="sectag" style="font-size:12px">'+g.status+'・'+secDays(g)+'</span></span>'
+        +'<span class="st '+g.cls+'"><span class="sectag" style="font-size:12px">'+g.status+'・'+secDays(g)+(secDir(g)?' '+secDir(g):'')+'</span></span>'
         +'<span class="num"><span class="dim">RS20</span> '+secNum(g.rs20)
         +'　<span class="dim">今日超額</span> '+secNum(g.today)+'</span></button>'}).join("")
     +'</div>';
-  var firstDay=d.groups.filter(function(g){return g.streak===1&&(g.status==="強勢領先"||g.status==="初步轉強")});
+  var upFirst=d.groups.filter(function(g){return g.streak===1&&g.prevStatus!=null&&secRank(g.status)>secRank(g.prevStatus)});
+  var upStrong=upFirst.filter(function(g){return g.status==="強勢領先"||g.status==="初步轉強"});
+  var upWeak=upFirst.filter(function(g){return g.status!=="強勢領先"&&g.status!=="初步轉強"});
   var strongRun=d.groups.filter(function(g){return g.status==="強勢領先"})
     .sort(function(a,b){return b.streak-a.streak});
   var fade=d.groups.filter(function(g){return g.prevStatus==="強勢領先"&&g.status!=="強勢領先"});
-  var newWeak=d.groups.filter(function(g){return g.streak===1&&(g.status==="轉弱"||g.status==="弱勢落後")});
+  var downFirst=d.groups.filter(function(g){return g.streak===1&&g.prevStatus!=null&&secRank(g.status)<secRank(g.prevStatus)&&g.prevStatus!=="強勢領先"});
   var lagging=d.groups.filter(function(g){return g.status==="弱勢落後"});
   h+='<div class="secbrief"><h3>簡評 <span class="dim" style="font-size:11.5px;font-weight:500">'
     +(d.live?('盤中估算 '+esc(d.live.quoteTime)):(d.date+' 收盤'))+'</span></h3>'
     +'<p><span class="blab">領先／末位</span> <b>'+esc(lead.name)+'</b> RS20 '+signed(lead.rs20,2)+'%，'+lead.status+'・'+secDays(lead)
     +'；末位 <b>'+esc(tail.name)+'</b> RS20 '+signed(tail.rs20,2)+'%，'+tail.status+'・'+secDays(tail)+'。</p>'
-    +'<p><span class="blab">第一天</span> '+(firstDay.length
-      ?('今天剛轉強：'+secNames(firstDay,function(g){return '<b>'+esc(g.name)+'</b>（'+g.status+'，昨日'+g.prevStatus+'）'})+'。')
-      :'今天沒有族群剛進入強勢領先／初步轉強。')+'</p>'
+    +'<p><span class="blab">第一天轉強</span> '+(upFirst.length
+      ?((upStrong.length?('升入初步轉強／強勢領先：'+secNames(upStrong,function(g){return '<b>'+esc(g.name)+'</b>（'+g.prevStatus+'→'+g.status+'・轉強第一天，今日超額 '+signed(g.today,2)+'%）'})+'。'):'')
+        +(upWeak.length?(' 弱勢區間升級：'+secNames(upWeak,function(g){return '<b>'+esc(g.name)+'</b>（'+g.prevStatus+'→'+g.status+'・轉強第一天，今日超額 '+signed(g.today,2)+'%）'})+'。'):''))
+      :'今天沒有族群狀態升級。')+'</p>'
     +'<p><span class="blab">強勢連續</span> '+(strongRun.length
       ?secNames(strongRun.slice(0,5),function(g){return '<b>'+esc(g.name)+'</b> '+secDays(g)})
         +(strongRun.length>5?' 等共 '+strongRun.length+' 個族群強勢領先。':'。')
       :'目前沒有強勢領先族群。')+'</p>'
-    +'<p><span class="blab">退潮／轉弱</span> '
-    +(fade.length?('昨天強勢今天掉下來：'+secNames(fade,function(g){return '<b>'+esc(g.name)+'</b>（→'+g.status+'）'})+'。'):'昨天強勢的今天都守住。')
-    +(newWeak.length?(' 新進轉弱：'+secNames(newWeak,function(g){return '<b>'+esc(g.name)+'</b>（'+g.status+'・第一天）'})+'。'):'')+'</p>'
+    +'<p><span class="blab">退潮／轉弱第一天</span> '
+    +(fade.length?('昨天強勢今天掉下來：'+secNames(fade,function(g){return '<b>'+esc(g.name)+'</b>（強勢領先→'+g.status+'・轉弱第一天）'})+'。'):'昨天強勢的今天都守住。')
+    +(downFirst.length?(' 降級轉弱：'+secNames(downFirst,function(g){return '<b>'+esc(g.name)+'</b>（'+g.prevStatus+'→'+g.status+'・轉弱第一天，今日超額 '+signed(g.today,2)+'%）'})+'。'):'')+'</p>'
     +(lagging.length?'<p><span class="blab">弱勢落後</span> '+secNames(lagging,function(g){return '<b>'+esc(g.name)+'</b> '+secDays(g)})
       +'。回測顯示弱勢落後有均值回歸，不能解讀成未來續弱。</p>':'')
     +'</div>';
@@ -4780,7 +4789,7 @@ function sectorView(){
     var arrow=g.traj.length>1&&g.traj[g.traj.length-1]>=g.traj[g.traj.length-2]?'↗':'↘';
     var barPos=Math.max(0,Math.min(100,(g.S+60)/120*100));
     h+='<article class="seccard '+g.cls+'" id="sec-card-'+g.rank+'" style="scroll-margin-top:12px"><h3>'+esc(g.name)
-      +' <span class="sectag">'+g.status+'・第'+g.streak+(g.capped?'+':'')+'天</span></h3>'
+      +' <span class="sectag">'+g.status+'・第'+g.streak+(g.capped?'+':'')+'天'+(secDir(g)?' '+secDir(g):'')+'</span></h3>'
       +'<div class="secsub">RS20 第 '+g.rank+'／'+d.groups.length+' 名・成分 '+g.n+' 檔</div>'
       +'<div class="secnote">'+g.status+'：RS20 '+signed(g.rs20,2)+'%，今日中位超額 '+signed(g.today,2)+'%。</div>'
       +'<div class="secbar" title="S '+signed(g.S,2)+'（刻度 -60～+60）"><i style="left:'+barPos+'%"></i></div>'
@@ -4813,7 +4822,8 @@ function sectorView(){
     +'狀態：強勢領先（S≥30 且 ΔRS5≥0）、初步轉強（S≥10，或 S≥0 且 ΔRS5&gt;0）、邊界（-10&lt;S&lt;10 且未達初步轉強）、'
     +'轉弱（-30&lt;S≤-10）、弱勢落後（S≤-30）。注意：回測顯示弱勢落後族群有均值回歸（未來 60 日超額反而高於轉弱），不能解讀成未來續弱。代表股為族群內成交值占比前 3。'
     +'卡片與簡評的「第N天」＝連續維持同一狀態的交易日數（逐日回算狀態，資料窗最多回推 20 日，達上限標「+」）；'
-    +'「第一天」＝昨天不在強勢領先／初步轉強、今天剛進入。盤中今日狀態為即時估算、昨日為收盤正式值，簡評隨盤中更新。'
+    +'「第一天」看方向：狀態排序弱勢落後&lt;轉弱&lt;邊界&lt;初步轉強&lt;強勢領先，今日比昨日升級（往強）標「轉強第一天 ↑轉強」（如弱勢落後→轉弱），'
+    +'降級才標「轉弱第一天 ↓轉弱」。盤中今日狀態為即時估算、昨日為收盤正式值，簡評隨盤中更新。'
     +'成分同輪動圖 32 群（同一檔可跨群），收盤價未還原除息與股數變動；盤中以鉅亨即時價估算今日值並標時間，'
     +'非盤中為最新收盤日正式值（19:45 管線滾動 FLOW 歷史後自動更新）。中位數對單一飆股不敏感，但成分少的族群（1～2 檔）就是個股本身，判讀要打折。僅供參考，不構成投資建議。</p></details>';
   app.innerHTML=h;bindSegs();
