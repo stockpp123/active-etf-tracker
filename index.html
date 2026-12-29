@@ -559,6 +559,17 @@ table.ftbl tbody tr:hover td{background:rgba(255,255,255,.025)}
 .secbrief .blab{color:var(--accent);font-weight:800}
 .secchips{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}
 .secchip{border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:6px 11px;font-size:13px;font-weight:700}
+.sectop5{margin-top:10px;border:1px solid var(--border);background:var(--surface);border-radius:var(--radius);padding:10px 12px}
+.sectop5 h3{margin:0 0 6px;font-size:14.5px}
+.sectop5row{display:grid;grid-template-columns:34px minmax(0,1fr) auto auto;gap:4px 10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--border);color:var(--text);font:inherit;font-size:13px;padding:8px 2px;cursor:pointer;min-height:42px}
+.sectop5row:first-of-type{border-top:0}
+.sectop5row:hover{background:rgba(255,255,255,.04)}
+.sectop5row .rk{color:#ffd166;font-weight:800;font-size:13.5px}
+.sectop5row .nm{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sectop5row .st{font-size:12px;font-weight:700;white-space:nowrap}
+.sectop5row .num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap;font-size:12.5px}
+.sectop5row .num .dim{font-size:11px}
+@media(max-width:560px){.sectop5row{grid-template-columns:28px minmax(0,1fr) auto;gap:2px 7px}.sectop5row .st{grid-column:2}.sectop5row .num{grid-row:1/3;grid-column:3}}
 
 .rotgpanel .qchip{font-size:11px;padding:0 7px;margin-top:2px}
 @media(max-width:680px){.rotgpanel table{font-size:12.5px}.rotgpanel th,.rotgpanel td{padding:8px 3px}.rotgpanel .tcode{display:block;margin-left:0}}
@@ -864,6 +875,9 @@ function bindSegs(){
     el.onclick=toggle;
     el.onkeydown=function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();toggle()}};
   });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-seccard]"),function(el){
+    el.onclick=function(){var t=document.getElementById(el.getAttribute("data-seccard"));
+      if(t)t.scrollIntoView({behavior:"smooth",block:"start"})};});
   if(typeof bindMonthkZoom==="function")bindMonthkZoom();
 }
 function flowCard(f){
@@ -4728,6 +4742,16 @@ function sectorView(){
   /* 簡評：依狀態連續天數與昨日狀態自動生成，盤中隨即時估算更新 */
   function secDays(g){return '第'+g.streak+(g.capped?'+':'')+'天'}
   function secNames(list,fn){return list.map(fn).join('、')}
+  /* 前5族群快速清單：點列捲到該族群卡片，盤中隨即時估算同步更新 */
+  h+='<div class="sectop5"><h3>前5族群 <span class="dim" style="font-size:11.5px;font-weight:500">依 RS20・點列看卡片</span></h3>'
+    +d.groups.slice(0,5).map(function(g){
+      return '<button type="button" class="sectop5row" data-seccard="sec-card-'+g.rank+'">'
+        +'<span class="rk">#'+g.rank+'</span>'
+        +'<span class="nm">'+esc(g.name)+'</span>'
+        +'<span class="st '+g.cls+'"><span class="sectag" style="font-size:12px">'+g.status+'・'+secDays(g)+'</span></span>'
+        +'<span class="num"><span class="dim">RS20</span> '+secNum(g.rs20)
+        +'　<span class="dim">今日超額</span> '+secNum(g.today)+'</span></button>'}).join("")
+    +'</div>';
   var firstDay=d.groups.filter(function(g){return g.streak===1&&(g.status==="強勢領先"||g.status==="初步轉強")});
   var strongRun=d.groups.filter(function(g){return g.status==="強勢領先"})
     .sort(function(a,b){return b.streak-a.streak});
@@ -4755,7 +4779,7 @@ function sectorView(){
   d.groups.forEach(function(g){
     var arrow=g.traj.length>1&&g.traj[g.traj.length-1]>=g.traj[g.traj.length-2]?'↗':'↘';
     var barPos=Math.max(0,Math.min(100,(g.S+60)/120*100));
-    h+='<article class="seccard '+g.cls+'"><h3>'+esc(g.name)
+    h+='<article class="seccard '+g.cls+'" id="sec-card-'+g.rank+'" style="scroll-margin-top:12px"><h3>'+esc(g.name)
       +' <span class="sectag">'+g.status+'・第'+g.streak+(g.capped?'+':'')+'天</span></h3>'
       +'<div class="secsub">RS20 第 '+g.rank+'／'+d.groups.length+' 名・成分 '+g.n+' 檔</div>'
       +'<div class="secnote">'+g.status+'：RS20 '+signed(g.rs20,2)+'%，今日中位超額 '+signed(g.today,2)+'%。</div>'
