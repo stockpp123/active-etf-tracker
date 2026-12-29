@@ -527,29 +527,30 @@ table.ftbl tbody tr:hover td{background:rgba(255,255,255,.025)}
 /* 族群強度卡片（2026-12-29 新增，版面參考 Su 截圖） */
 .secgrid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:14px}
 @media(min-width:900px){.secgrid{grid-template-columns:1fr 1fr}}
-.seccard{background:#f8f2e4;color:#4a3428;border:1px solid #d8c9ae;border-left:7px dashed #b03a2e;border-radius:18px;padding:18px 18px 14px;box-shadow:0 2px 10px rgba(0,0,0,.25)}
-.seccard.st-strong{border-left-color:#a93226}.seccard.st-early{border-left-color:#c0392b}
-.seccard.st-edge{border-left-color:#b7950b}.seccard.st-weak{border-left-color:#2e6b4f}.seccard.st-lag{border-left-color:#1e5631}
-.seccard h3{margin:0;font-size:23px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:#4a3428}
+.seccard{background:var(--surface);color:var(--text);border:1px solid var(--border);border-left:7px dashed var(--up);border-radius:var(--radius);padding:18px 18px 14px}
+.seccard.st-strong{border-left-color:var(--up)}.seccard.st-early{border-left-color:#ff8fa0}
+.seccard.st-edge{border-left-color:var(--accent)}.seccard.st-weak{border-left-color:#5ee0b8}.seccard.st-lag{border-left-color:var(--down)}
+.seccard h3{margin:0;font-size:23px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--text)}
 .sectag{border:1.5px dashed currentColor;border-radius:999px;padding:2px 12px;font-size:15px;font-weight:700}
-.st-strong .sectag,.st-early .sectag{color:#a93226}.st-edge .sectag{color:#7d6608}
-.st-weak .sectag,.st-lag .sectag{color:#1e5631}
-.secsub{color:#7a6552;font-size:14px;margin-top:4px}
-.secnote{border-left:3px solid #d9a08a;padding-left:10px;margin:12px 0 4px;font-size:15.5px}
-.secbar{height:10px;border:1px solid #cbb894;border-radius:999px;position:relative;margin:14px 0 4px;background:#f1e8d2}
-.secbar i{position:absolute;top:1px;width:14px;height:6px;background:#a93226;border-radius:2px;transform:translateX(-50%)}
+.st-strong .sectag{color:var(--up)}.st-early .sectag{color:#ff8fa0}.st-edge .sectag{color:var(--accent)}
+.st-weak .sectag{color:#5ee0b8}.st-lag .sectag{color:var(--down)}
+.secsub{color:var(--dim);font-size:14px;margin-top:4px}
+.secnote{border-left:3px solid #35507a;padding-left:10px;margin:12px 0 4px;font-size:15.5px;color:#c3d0e2}
+.secbar{height:10px;border:1px solid var(--border);border-radius:999px;position:relative;margin:14px 0 4px;background:var(--track)}
+.secbar i{position:absolute;top:1px;width:14px;height:6px;background:var(--accent);border-radius:2px;transform:translateX(-50%)}
 .sectraj{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:15px;font-weight:700}
 .seckv{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;margin-top:10px}
-.seckv .k{font-size:14.5px;color:#6b5540;border-top:1px solid #d8c9ae;padding-top:8px}
+.seckv .k{font-size:14.5px;color:var(--dim);border-top:1px solid var(--border);padding-top:8px}
 .seckv .v{font-size:25px;font-weight:800;font-variant-numeric:tabular-nums}
-.sec-up{color:#b03a2e}.sec-down{color:#2e6b4f}.sec-flat{color:#7a6552}
+.sec-up{color:var(--up)}.sec-down{color:var(--down)}.sec-flat{color:var(--dim)}
 .secreps{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
-.secrep{border:1px solid #d8c9ae;border-radius:14px;padding:10px 12px;background:#fbf7ec;cursor:pointer;min-height:56px;text-align:left;font:inherit;color:#4a3428}
+.secrep{border:1px solid var(--border);border-radius:14px;padding:10px 12px;background:var(--surface2);cursor:pointer;min-height:56px;text-align:left;font:inherit;color:var(--text)}
+.secrep:hover{border-color:var(--accent)}
 .secrep b{font-size:16.5px}.secrep .num{font-variant-numeric:tabular-nums;font-size:15.5px}
-.secdet{margin-top:14px;border-top:1px dashed #cbb894;padding-top:10px}
-.secdet summary{cursor:pointer;font-weight:800;color:#8a5a1e;font-size:16px;padding:10px 0;min-height:44px}
+.secdet{margin-top:14px;border-top:1px dashed var(--border);padding-top:10px}
+.secdet summary{cursor:pointer;font-weight:800;color:var(--accent);font-size:16px;padding:10px 0;min-height:44px}
 .secdet table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
-.secdet th,.secdet td{padding:6px 4px;border-bottom:1px solid #e3d5b8;text-align:right}
+.secdet th,.secdet td{padding:6px 4px;border-bottom:1px solid var(--border);text-align:right}
 .secdet th:first-child,.secdet td:first-child{text-align:left}
 .secchips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .secchip{border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:8px 14px;font-size:14.5px;font-weight:700}
@@ -809,7 +810,7 @@ document.getElementById("foot").innerHTML += "<br>台指選擇權部位：資料
 document.getElementById("foot").innerHTML += "<br>輪動圖：32 個子產業群（晶圓代工(台積電)、ASIC/矽智財、BMC(信驊)、高速傳輸IC、先進封裝設備、封裝測試、測試介面/設備、檢測分析、記憶體、AI晶片/記憶體通路、ABF載板、CCL銅箔基板、PTFE高頻材料、玻纖布/銅箔、PCB(伺服器板/HDI)、散熱、電源/BBU、重電/電網、滑軌、機殼、高速連接器/線材、被動元件、組裝代工(ODM)、網通設備、矽光子/光通訊、光學鏡頭、磊晶/化合物半導體、低軌衛星、機器人、廠務工程、資安、工業電腦），前 31 群分群與成分股對照 ToAlpha 輪動圖（toalpha.tw/rotation），工業電腦為本站新增第 32 群（研華、樺漢、凌華、新漢、飛捷、事欣科、威強電、安勤、融程電、立端）；機器人群含滾珠螺桿／線性傳動成分（上銀、全球傳動、直得、亞德客-KY、氣立、和大、盟立，銀泰科技未上市不列入）；資安群另加入敦陽科（2026-12-29），每群成分股每日報酬等權重平均連乘成群指數，相對加權指數計算相對強弱（比值除以其近 50 個交易日平均×100，100 為界、右比大盤強）與動能（相對強弱跟 10 個交易日前相比×100，100 為界、上越來越強），每 5 個交易日一點，四象限領先／轉弱／落後／改善順時針輪動，點圖上族群列出成分個股（收盤與漲跌%，點個股進個股頁），點任一象限空白區塊展開該區群組表；預設顯示近 20 日平均成交值前 10 群（手機 6 群）。同一檔可跨群；與原站差異：收盤價未還原股數變動（原站有還原），兩邊都不還原現金股利，成交規模為近 20 日平均成交值占全市場比重（原站未公開口徑）。資料日期見輪動圖頁籤（收盤正式值，盤中為近即時估算並標報價時間），歷史 52 週（近 1 年軌跡完整）。成分股帶個股 RS／動能／象限（RS 高至低排，RS 與動能表頭可點按排序切換、金色箭頭標示目前排序），點個股進個股查詢頁最上方有相對強度 RS 區塊與近 52 週軌跡小圖（RS 快照範圍為輪動成分股、四檔 ETF 持股、投信榜與選股清單個股，收盤價經 FinMind 整理）。相對位置指標僅供參考，不構成投資建議。";
 document.getElementById("foot").innerHTML += "<br>權證通報：候選為成交量 ≥300 張且成交金額 ≥50 萬元的上市櫃權證（上市清單取證交所 MI_INDEX 認購／認售／牛熊證每日收盤行情，上櫃取櫃買中心上櫃權證收盤行情日報表；上櫃候選清單僅最新一日可得，回補舊日期只掃上市並於頁面標明涵蓋範圍，2026-12-22、2026-12-21 與 2026-12-18 皆只掃上市權證（coverageTwse=true、coverageTpex=false）），分點買賣超取 MoneyDJ 券商分點進出明細（證交所／櫃買買賣日報表整理）。異常＝單一非發行商分點買超占成交量 ≥50%、買超 ≥300 張、買超金額 ≥150 萬元，且只買不賣、買／賣 ≥3 倍或占成交量 ≥60% 居其一，依異常分數（占成交量比重＋買超金額加權＋只買不賣加分）排序；發行商分點（造市）排除異常判定並於分點表標示。本頁19:45盤後自動掃描（MoneyDJ分點未更新時標pending、不寫假0），近10日通報可切換查看，涵蓋範圍見權證頁籤。集中買超不等於標的必漲必跌，也可能是避險或造市對沖，僅供參考，不構成投資建議。";
 function renderNav(){
-  var items=[["home","總覽"],["rotation","輪動圖"],["sector","族群強度"],["weight","權重變化"],["options","選擇權"],["warrant","權證通報"],["tdcc","大戶籌碼"],["stock","個股查詢"],["trust","投信"],["scan","每日選股"],["00981A","00981A"],["00991A","00991A"],["00982A","00982A"],["00985A","00985A"]];
+  var items=[["home","總覽"],["rotation","輪動圖"],["weight","權重變化"],["sector","族群強度"],["options","選擇權"],["warrant","權證通報"],["tdcc","大戶籌碼"],["stock","個股查詢"],["trust","投信"],["scan","每日選股"],["00981A","00981A"],["00991A","00991A"],["00982A","00982A"],["00985A","00985A"]];
   document.getElementById("nav").innerHTML=items.map(function(it){
     var on=(state.view===it[0])||(state.view==="etf"&&state.etf===it[0]);
     return '<button class="'+(on?"on":"")+'" data-nav="'+it[0]+'">'+it[1]+"</button>"}).join("");
@@ -4697,7 +4698,7 @@ function secSpark(vals,w,h,color){
     return (i/(vals.length-1)*w).toFixed(1)+","+(h-(x-mn)/(mx-mn)*h).toFixed(1)}).filter(Boolean).join(" ");
   var zy=(h-(0-mn)/(mx-mn)*h).toFixed(1);
   return '<svg width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'" style="flex:1;min-width:120px" aria-hidden="true">'
-    +'<line x1="0" y1="'+zy+'" x2="'+w+'" y2="'+zy+'" stroke="#cbb894" stroke-width="1"/>'
+    +'<line x1="0" y1="'+zy+'" x2="'+w+'" y2="'+zy+'" stroke="#223146" stroke-width="1"/>'
     +'<polyline points="'+pts+'" fill="none" stroke="'+color+'" stroke-width="2.5" stroke-linejoin="round"/></svg>';
 }
 function secNum(v){return '<span class="'+(v>0?"sec-up":v<0?"sec-down":"sec-flat")+'">'+signed(v,2)+'%</span>'}
@@ -4720,7 +4721,7 @@ function sectorView(){
       +'<div class="secsub">RS20 第 '+g.rank+'／'+d.groups.length+' 名・成分 '+g.n+' 檔</div>'
       +'<div class="secnote">'+g.status+'：RS20 '+signed(g.rs20,2)+'%，今日中位超額 '+signed(g.today,2)+'%。</div>'
       +'<div class="secbar" title="S '+signed(g.S,2)+'（刻度 -30～+30）"><i style="left:'+barPos+'%"></i></div>'
-      +'<div class="sectraj"><span>S軌跡 '+arrow+'</span>'+secSpark(g.traj,300,44,"#8a5a1e")+'</div>'
+      +'<div class="sectraj"><span>S軌跡 '+arrow+'</span>'+secSpark(g.traj,300,44,"#f5b921")+'</div>'
       +'<div class="seckv">'
       +'<div><div class="k">今日中位超額</div><div class="v">'+secNum(g.today)+'</div></div>'
       +'<div><div class="k">ΔRS5</div><div class="v">'+secNum(g.drs5)+'</div></div>'
@@ -4732,10 +4733,10 @@ function sectorView(){
       +'</div>'
       +'<details class="secdet"><summary>展開證據（檢核／RS／S軌跡／全部代表股）</summary>'
       +'<div class="secsub">檢核：成分 '+g.n+' 檔，RS20＝20日報酬中位數－加權20日報酬（'+d.base20+'→'+d.date+'）；S＝0.5×RS20＋0.5×ΔRS5＋2×今日中位超額。</div>'
-      +'<div class="sectraj"><span>RS20軌跡</span>'+secSpark(g.rsTraj,300,44,"#a93226")+'</div>'
+      +'<div class="sectraj"><span>RS20軌跡</span>'+secSpark(g.rsTraj,300,44,"#f6465d")+'</div>'
       +'<table><thead><tr><th>代號 名稱</th><th>價格</th><th>今日%</th><th>20日%</th><th>成交占比%</th></tr></thead><tbody>'
       +g.members.slice().sort(function(x,y){return y.share-x.share}).map(function(m){
-          return '<tr><td><button type="button" class="rotlink" data-stock="'+m.code+'" style="color:#4a3428">'+m.code+' '+esc(m.name)+'</button></td><td>'+price(m.price)
+          return '<tr><td><button type="button" class="rotlink" data-stock="'+m.code+'" style="color:#eef2f8">'+m.code+' '+esc(m.name)+'</button></td><td>'+price(m.price)
           +'</td><td class="'+(m.chg>0?"sec-up":m.chg<0?"sec-down":"sec-flat")+'">'+signed(m.chg,2)
           +'</td><td class="'+(m.ret20>0?"sec-up":m.ret20<0?"sec-down":"sec-flat")+'">'+signed(m.ret20,2)
           +'</td><td>'+fmt(m.share,3)+'</td></tr>'}).join("")
