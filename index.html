@@ -1426,7 +1426,7 @@ function trustCells(it,i,buy,compact){
   var tip="占期間成交量 "+fmt(it.ratio,2)+"%（期間成交量 "+fmt(it.vol)+" 張）・期間"+(buy?"買進":"賣出")+" "+it.days+" 天・推估金額 "+signed(it.amt,2)+" 億・"+(buy?"連買":"連賣")+" "+it.streak+" 天"+(avg?"・期間推估"+avgLab+" "+tprice(avg)+(vs!=null?"（現價相對均價 "+signed(vs,1)+"%）":""):"");
   var avgTip="期間推估"+avgLab+"：逐日"+(buy?"買超":"賣超")+"張數 × 當日成交均價（VWAP）加權平均，以成交均價推估、非投信真實成交價"+(vs!=null?"；現價相對均價 "+signed(vs,1)+"%":"");
   return '<td class="t-rank num'+(buy?"":" div")+'">'+(i+1)+'</td>'+
-   '<td class="t-stock" data-stock="'+it.code+'" role="button" tabindex="0" aria-label="投信'+(buy?"買超":"賣超")+'第 '+(i+1)+' 名 '+esc(it.name)+'" title="'+tip+'"><b>'+esc(it.name)+'</b><span class="tcode num">'+it.code+'</span>'+(it.mkt==="上櫃"?'<span class="otc">櫃</span>':"")+(buy&&it.newBuy?'<span class="newbuy" title="剛建倉：當日投信淨買超，且前 5 個交易日皆未淨買超（賣超或無動作）">剛建倉</span>':"")+'</td>'+
+   '<td class="t-stock" data-stock="'+it.code+'" role="button" tabindex="0" aria-label="投信'+(buy?"買超":"賣超")+'第 '+(i+1)+' 名 '+esc(it.name)+'" title="'+tip+'"><b>'+esc(it.name)+'</b><span class="tcode num">'+it.code+'</span>'+(it.mkt==="上櫃"?'<span class="otc">櫃</span>':"")+(buy&&it.newBuy?'<span class="newbuy" title="剛建倉：當日投信淨買超，且前 20 個交易日皆未淨買超（賣超或無動作）">剛建倉</span>':"")+'</td>'+
    '<td class="num '+cls(it.lots)+'" title="'+tip+'"><b>'+signed(it.lots)+'</b></td>'+
    (compact?"":'<td class="num t-amt '+cls(it.amt)+'">'+signed(it.amt,Math.abs(it.amt)>=100?1:2)+'</td>')+
    '<td class="num t-avg" title="'+avgTip+'">'+(avg?'<b>'+tprice(avg)+'</b>'+(vs!=null?'<span class="vs '+cls(vs)+'">'+signed(vs,1)+'%</span>':""):"—")+'</td>'+
@@ -1579,7 +1579,7 @@ function sectorSection(t,lab){
 function newBuySection(t){
   var list=t.newBuys||[],prev=(t.newBuyPrevDays==null?5:t.newBuyPrevDays);
   var h='<div class="card newbuycard" style="margin-top:12px"><h3>🆕 投信剛建倉提醒 <span class="num" style="color:#ffb020">'+list.length+' 檔</span> <span class="dim" style="font-size:13px;font-weight:500">'+t.to+'</span></h3>'+
-   '<div class="sub">定義：當日投信淨買超，且前 '+prev+' 個交易日投信淨買超皆 ≤0 或無紀錄（首次出現買盤）'+(prev<5?'；歷史不足 5 日，實際回看 '+prev+' 日':"")+'。依推估金額排序，點股票進個股頁。金額很小（如 1 張）多半是零星買盤，看金額與占成交量比例再判斷是不是真建倉。</div>';
+   '<div class="sub">定義：當日投信淨買超，且前 '+prev+' 個交易日投信淨買超皆 ≤0 或無紀錄（首次出現買盤）'+(prev<20?'；歷史不足 20 日，實際回看 '+prev+' 日':"")+'。依推估金額排序，點股票進個股頁。金額很小（如 1 張）多半是零星買盤，看金額與占成交量比例再判斷是不是真建倉。</div>';
   if(!list.length)return h+'<div class="sub" style="margin-top:8px">這天沒有符合剛建倉定義的股票。</div></div>';
   h+='<div class="newbuygrid">'+list.map(function(it){
     return '<div class="newbuyitem" data-stock="'+it.code+'" role="button" tabindex="0" aria-label="'+esc(it.name)+' 剛建倉，點看個股頁" title="占當日成交量 '+fmt(it.ratio,2)+'%">'+

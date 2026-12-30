@@ -43,6 +43,7 @@ DATA = os.path.join(ROOT, "data")
 TPE = timezone(timedelta(hours=8))
 PERIODS = [1, 5, 10, 20, 60]
 KEEP_DATES = 75
+NEW_BUY_LOOKBACK = 20  # 剛建倉回看交易日數（Su 指定）
 
 
 def load(name, default=None):
@@ -382,15 +383,15 @@ def streak_of(state, code, end_iso, sign):
 
 
 def new_buy_info(state, code, end_iso):
-    """剛建倉：end_iso 當日投信淨買超 >0，且前 5 個交易日淨買超皆 <=0 或無紀錄。
+    """剛建倉：end_iso 當日投信淨買超 >0，且前 20 個交易日淨買超皆 <=0 或無紀錄。
 
-    回傳 (是否符合, 實際回看天數)；歷史不足 5 日時回看天數 <5，呼叫端須標明。
+    回傳 (是否符合, 實際回看天數)；歷史不足 20 日時回看天數 <20，呼叫端須標明。
     """
     by_date = {r[0]: r[1] for r in state["daily"].get(code, [])}
     if by_date.get(end_iso, 0) <= 0:
-        prev = [d for d in state["dates"] if d < end_iso][-5:]
+        prev = [d for d in state["dates"] if d < end_iso][-NEW_BUY_LOOKBACK:]
         return False, len(prev)
-    prev = [d for d in state["dates"] if d < end_iso][-5:]
+    prev = [d for d in state["dates"] if d < end_iso][-NEW_BUY_LOOKBACK:]
     return all(by_date.get(d, 0) <= 0 for d in prev), len(prev)
 
 
@@ -490,7 +491,7 @@ def build_day_board(state, iso):
             break
     buys, sells = build_entries(state, [iso], iso,
                                 day_vol=state["volDaily"].get(iso, {}))
-    # 剛建倉全名單（不限前 100 榜）：當日買超且前 5 日皆未買超，依推估金額排序
+    # 剛建倉全名單（不限前 100 榜）：當日買超且前 20 日皆未買超，依推估金額排序
     day_vol = state["volDaily"].get(iso, {})
     new_buys, prev_days = [], 0
     for code, rows in state["daily"].items():
