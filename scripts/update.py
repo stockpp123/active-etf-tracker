@@ -5,10 +5,11 @@
   intraday  盤中每5分鐘：以 baseline（前一交易日收盤定版）為基準，
             用盤中報價等比縮放 RS/動能（ToAlpha 公式的近似：RS 與動能
             同乘 (1+族群報酬)/(1+大盤報酬)），標明來源與報價時間。
-  early     15:10 提早版：同上以收盤價計算，不滾動 baseline；
-            投信/權證/持股不更新（保留快照並標日期）。
-  pre       16:00 先行版：行為同 full（各模組皆有日期防呆，未揭露/未公布
-            的項目保留前值並標日期），僅 manifest 標籤不同；19:45 full 補齊。
+  pre       16:00 先行版（取代原 15:10 提早版）：以收盤價計算並滾動
+            baseline，行為同 full——收盤基準/FLOW/已揭露 ETF 持股/投信
+            （上市15:00、上櫃15:30公布）皆更新；各模組有日期防呆，
+            未揭露/未公布的項目保留前值並標日期；19:45 full 補齊。
+            舊排程傳入 early 時相容轉為 pre。
   full      19:45 完整版：同上並把結果滾動為新 baseline。
 
 報價來源：證交所 MIS（近即時）優先，失敗改鉅亨 cnyes（近即時，實測延遲數秒至1分鐘），
@@ -169,6 +170,8 @@ def wind_summary(series_rows, close, date_iso):
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "intraday"
+    if mode == "early":  # 15:10 提早版已取消，一律改 16:00 先行版（舊排程相容）
+        mode = "pre"
     now = datetime.now(TPE)
     base_rot = load("baseline-ROTDATA.json")
     base_rs = load("baseline-STOCKRS.json")
@@ -379,7 +382,7 @@ def main():
 
     manifest = load("manifest.json")
     manifest["updatedAt"] = now.strftime("%Y-%m-%dT%H:%M:%S+08:00")
-    manifest["mode"] = {"intraday": "盤中近即時", "early": "15:10提早版", "pre": "16:00先行版", "full": "19:45完整版"}.get(mode, mode)
+    manifest["mode"] = {"intraday": "盤中近即時", "pre": "16:00先行版", "full": "19:45完整版"}.get(mode, mode)
     manifest["quoteSource"] = source
     manifest["quoteTime"] = rot["intraday"]["quoteTime"]
     manifest["delayNote"] = delay_note
@@ -392,11 +395,11 @@ def main():
                                "權證通報WARRANT(19:45,MoneyDJ未更新時標pending)",
                                "大戶籌碼TDCC(19:45,集保週資料與上週比較)"]
     manifest["snapshot"] = ["每日選股六策略(MACD/穩健出量/品質趨勢除外)", "個股基本面"]
-    manifest["note"] = ("輪動圖/個股RS/風度由 GitHub Actions 自動更新（盤中每5分鐘、15:10、16:00先行、19:45），"
+    manifest["note"] = ("輪動圖/個股RS/風度由 GitHub Actions 自動更新（盤中每5分鐘、16:00先行、19:45），"
                         f"報價來源 {source}，{delay_note}，報價時間 {rot['intraday']['quoteTime']}。"
-                        "四檔 ETF 持股於 19:45 抓各投信官網揭露更新（15:10/盤中不覆蓋，保留前一揭露並標日期）；"
+                        "四檔 ETF 持股於 16:00先行/19:45 抓各投信官網揭露更新（未揭露者保留前一揭露並標日期，盤中不覆蓋）；"
                         "權重變化圖為資金流向百分點（AI供應鏈成分股成交值占比 vs 近20日平均，基準證交所/櫃買盤後成交值），"
-                        "盤中前端每30秒以鉅亨成交值估算、19:45 滾動基準。選擇權/投信/融資借券/權證通報於19:45盤後自動更新，抓不到保留前值並標日期（權證分點未更新時標pending不寫假0）；融資借券公布較晚，日期可能落後一交易日。每日選股六策略與個股基本面仍為快照並標日期。")
+                        "盤中前端每30秒以鉅亨成交值估算、19:45 滾動基準。投信於16:00先行/19:45更新（上市15:00、上櫃15:30公布）；選擇權/融資借券/權證通報於19:45盤後自動更新，抓不到保留前值並標日期（權證分點未更新時標pending不寫假0）；融資借券公布較晚，日期可能落後一交易日。每日選股六策略與個股基本面仍為快照並標日期。")
     if etf_info:
         manifest["etf"] = etf_info
         if etf_info.get("dates"):
