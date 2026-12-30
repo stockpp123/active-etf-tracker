@@ -268,6 +268,15 @@ def main():
     # --- 個股 RS（僅輪動成分股有盤中報價者更新，其餘保留） ---
     rs = json.loads(json.dumps(base_rs))
     base_close = {c[0]: c[2] for g in base_rot["groups"] for c in g["constituents"]}
+    # 新加入成分股不在 RS 快照範圍時，以成分股 RS/動能（無則中性 100）種子一筆，
+    # 之後每班等比縮放、軌跡逐週累積；無基準價者（如未上市）不種子，避免假值。
+    for g in base_rot["groups"]:
+        for c in g["constituents"]:
+            if c[0] not in rs["data"] and c[2]:
+                seed_rs = c[4] if c[4] is not None else 100.0
+                seed_mom = c[5] if c[5] is not None else 100.0
+                rs["data"][c[0]] = [round(seed_rs, 2), round(seed_mom, 2),
+                                    [[round(seed_rs, 2), round(seed_mom, 2)]]]
     for code, bc in base_close.items():
         r = stock_ret(code, bc)
         if r is None or code not in rs["data"]:
@@ -278,8 +287,10 @@ def main():
         d[1] = round((d[1] if d[1] is not None else 100.0) * scale, 2)
         if d[2]:
             last_pt = [round(d[2][-1][0] * scale, 2), round(d[2][-1][1] * scale, 2)]
-            if append_point:
+            if append_point and len(d[2]) >= 52:
                 d[2] = d[2][1:] + [last_pt]
+            elif append_point:
+                d[2] = d[2] + [last_pt]
             else:
                 d[2][-1] = last_pt
     if append_point and rs["dates"]:
