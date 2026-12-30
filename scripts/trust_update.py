@@ -381,6 +381,19 @@ def streak_of(state, code, end_iso, sign):
     return n
 
 
+def new_buy_info(state, code, end_iso):
+    """剛建倉：end_iso 當日投信淨買超 >0，且前 5 個交易日淨買超皆 <=0 或無紀錄。
+
+    回傳 (是否符合, 實際回看天數)；歷史不足 5 日時回看天數 <5，呼叫端須標明。
+    """
+    by_date = {r[0]: r[1] for r in state["daily"].get(code, [])}
+    if by_date.get(end_iso, 0) <= 0:
+        prev = [d for d in state["dates"] if d < end_iso][-5:]
+        return False, len(prev)
+    prev = [d for d in state["dates"] if d < end_iso][-5:]
+    return all(by_date.get(d, 0) <= 0 for d in prev), len(prev)
+
+
 def build_entries(state, window, end_iso, vol_idx=None, day_vol=None):
     agg = {}
     wset = set(window)
@@ -420,6 +433,7 @@ def build_entries(state, window, end_iso, vol_idx=None, day_vol=None):
             "vol": round(vol, 3),
             "ratio": round(abs(lots) / vol * 100, 2) if vol else 0,
             "streak": streak_of(state, code, end_iso, 1 if buy else -1),
+            "newBuy": new_buy_info(state, code, end_iso)[0] if buy else False,
             "days": bd if buy else sd,
             "avg": round(avg, 2) if avg else None,
         }
@@ -476,6 +490,29 @@ def build_day_board(state, iso):
             break
     buys, sells = build_entries(state, [iso], iso,
                                 day_vol=state["volDaily"].get(iso, {}))
+    # 剛建倉全名單（不限前 100 榜）：當日買超且前 5 日皆未買超，依推估金額排序
+    day_vol = state["volDaily"].get(iso, {})
+    new_buys, prev_days = [], 0
+    for code, rows in state["daily"].items():
+        if not is_stock(code):
+            continue
+        ok, prev_days = new_buy_info(state, code, iso)
+        if not ok:
+            continue
+        lots, amt_wan = next((r[1], r[2]) for r in rows if r[0] == iso)
+        name, mkt, close, chg = (state["meta"].get(code)
+                                 or [code, "上市", None, None])
+        vol = day_vol.get(code, 0.0)
+        new_buys.append({
+            "code": code, "name": name, "mkt": mkt,
+            "lots": round(lots, 3), "amt": round(amt_wan / 10000, 2),
+            "close": clean(close) if close is not None else None,
+            "chg": round(chg, 2) if chg is not None else None,
+            "vol": round(vol, 3),
+            "ratio": round(abs(lots) / vol * 100, 2) if vol else 0,
+            "newBuy": True,
+        })
+    new_buys.sort(key=lambda e: -e["amt"])
     return {
         "days": 1, "to": iso, "net": round(net, 2),
         "tw": round(tw, 2), "tp": round(tp, 2),
@@ -483,6 +520,7 @@ def build_day_board(state, iso):
         "streakDir": streak_dir, "streakDays": streak_days,
         "from": iso, "bars": [round(net, 2)], "barDates": [iso[5:]],
         "buys": buys, "sells": sells,
+        "newBuys": new_buys, "newBuyPrevDays": prev_days,
     }
 
 
@@ -491,16 +529,9 @@ def rebuild(state):
     # 近5日單日榜：新日重算、舊日沿用狀態保存的榜（收盤價更新為最新）
     boards = []
     for iso in reversed(state["dates"][-5:]):
-        if iso == state["date"] or iso not in state["dayBoards"]:
-            board = build_day_board(state, iso)
-            state["dayBoards"][iso] = board
-        else:
-            board = json.loads(json.dumps(state["dayBoards"][iso]))
-            for side in ("buys", "sells"):
-                for e in board[side]:
-                    meta = state["meta"].get(e["code"])
-                    if meta and meta[2] is not None:
-                        e["close"] = clean(meta[2])
+        # 全部重算（資料皆在 state 內），舊榜才會帶剛建倉標記與最新收盤價
+        board = build_day_board(state, iso)
+        state["dayBoards"][iso] = board
         boards.append(board)
     state["dayBoards"] = {d: state["dayBoards"][d]
                           for d in state["dates"][-5:] if d in state["dayBoards"]}
@@ -579,10 +610,12 @@ def main(now=None):
         cur += timedelta(days=1)
     info["date"] = state["date"]
     if not info["fetched"]:
-        if bootstrapped:
-            save("TRUSTSTATE.json", state)
+        trustp, trustd = rebuild(state)
+        save("TRUSTSTATE.json", state)
+        save("TRUSTP.json", trustp)
+        save("TRUSTD.json", trustd)
         info["allsSynced"] = sync_alls(state)
-        print(f"TRUST up to date {state['date']}, keep previous TRUSTP/TRUSTD")
+        print(f"TRUST up to date {state['date']}, rebuilt TRUSTP/TRUSTD from state")
         return info
     trustp, trustd = rebuild(state)
     save("TRUSTSTATE.json", state)

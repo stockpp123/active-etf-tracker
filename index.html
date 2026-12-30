@@ -202,6 +202,14 @@ table.trust50{table-layout:fixed;font-size:13px}
 .trust50 td.t-stock:hover b{text-decoration:underline}
 .trust50 .tcode{color:var(--dim);font-size:11px;margin-left:5px}
 .trust50 .otc{background:var(--surface2);color:var(--dim);border-radius:5px;font-size:10.5px;padding:1px 5px;margin-left:5px}
+.trust50 .newbuy{background:rgba(255,170,0,.18);color:#ffb020;border:1px solid rgba(255,170,0,.55);border-radius:5px;font-size:10.5px;font-weight:700;padding:1px 5px;margin-left:5px;white-space:nowrap}
+.newbuycard{border:1px solid rgba(255,170,0,.55)}
+.newbuycard h3{margin:0 0 4px;font-size:16px}
+.newbuygrid{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.newbuyitem{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:8px 10px;cursor:pointer;font-size:13px;line-height:1.45}
+.newbuyitem:hover{border-color:rgba(255,170,0,.7)}
+.newbuyitem b{font-size:14px}
+.newbuyitem .nbamt{color:#ffb020;font-weight:700}
 .trust50 .div{border-left:2px solid var(--border)}
 .trust50 tbody tr:nth-child(even) td{background:rgba(255,255,255,.018)}
 @media(max-width:680px){
@@ -216,6 +224,7 @@ table.trust50{table-layout:fixed;font-size:13px}
  .trust50 td.t-stock b{display:block;font-size:11px;line-height:1.3;white-space:normal}
  .trust50 .tcode{display:inline-block;margin:1px 0 0;font-size:9.5px}
  .trust50 .otc{font-size:9px;padding:0 4px;margin-left:3px}
+ .trust50 .newbuy{display:inline-block;font-size:9px;padding:0 4px;margin:1px 0 0}
  .trust50 td.num{font-size:10px;letter-spacing:0}
 }
 @media(max-width:400px){table.trust50{font-size:10px}.trust50 td.num{font-size:9.3px}.trust50 td.t-stock b{font-size:10.5px}}
@@ -1417,7 +1426,7 @@ function trustCells(it,i,buy,compact){
   var tip="占期間成交量 "+fmt(it.ratio,2)+"%（期間成交量 "+fmt(it.vol)+" 張）・期間"+(buy?"買進":"賣出")+" "+it.days+" 天・推估金額 "+signed(it.amt,2)+" 億・"+(buy?"連買":"連賣")+" "+it.streak+" 天"+(avg?"・期間推估"+avgLab+" "+tprice(avg)+(vs!=null?"（現價相對均價 "+signed(vs,1)+"%）":""):"");
   var avgTip="期間推估"+avgLab+"：逐日"+(buy?"買超":"賣超")+"張數 × 當日成交均價（VWAP）加權平均，以成交均價推估、非投信真實成交價"+(vs!=null?"；現價相對均價 "+signed(vs,1)+"%":"");
   return '<td class="t-rank num'+(buy?"":" div")+'">'+(i+1)+'</td>'+
-   '<td class="t-stock" data-stock="'+it.code+'" role="button" tabindex="0" aria-label="投信'+(buy?"買超":"賣超")+'第 '+(i+1)+' 名 '+esc(it.name)+'" title="'+tip+'"><b>'+esc(it.name)+'</b><span class="tcode num">'+it.code+'</span>'+(it.mkt==="上櫃"?'<span class="otc">櫃</span>':"")+'</td>'+
+   '<td class="t-stock" data-stock="'+it.code+'" role="button" tabindex="0" aria-label="投信'+(buy?"買超":"賣超")+'第 '+(i+1)+' 名 '+esc(it.name)+'" title="'+tip+'"><b>'+esc(it.name)+'</b><span class="tcode num">'+it.code+'</span>'+(it.mkt==="上櫃"?'<span class="otc">櫃</span>':"")+(buy&&it.newBuy?'<span class="newbuy" title="剛建倉：當日投信淨買超，且前 5 個交易日皆未淨買超（賣超或無動作）">剛建倉</span>':"")+'</td>'+
    '<td class="num '+cls(it.lots)+'" title="'+tip+'"><b>'+signed(it.lots)+'</b></td>'+
    (compact?"":'<td class="num t-amt '+cls(it.amt)+'">'+signed(it.amt,Math.abs(it.amt)>=100?1:2)+'</td>')+
    '<td class="num t-avg" title="'+avgTip+'">'+(avg?'<b>'+tprice(avg)+'</b>'+(vs!=null?'<span class="vs '+cls(vs)+'">'+signed(vs,1)+'%</span>':""):"—")+'</td>'+
@@ -1567,6 +1576,19 @@ function sectorSection(t,lab){
   h+=plain("族群性看的是投信的錢有沒有<b>集中往同一個產業搬</b>：前三大族群占比越高（約 55% 以上算明顯、45% 以上算有）、同族群進榜檔數越多，代表投信在認養這個族群，族群股容易一起漲、一起跌，選股時順著族群找強勢股勝率較高；占比低、檔數分散，代表投信在各買各的，沒有明顯方向，個股表現要靠自己。注意兩種假族群性：一是最大族群只靠單一檔撐（如一檔就占該族群七成以上），那是個股行情；二是同一個族群買超、賣超都上榜，那是族群內換股或看法分歧，要看淨流向哪邊大。期間越長（近 20／60 日）族群性越可信，單日可能只是申購贖回或指數調整的一次性動作。族群分類依公司主要業務與市場題材歸類，跨領域公司取主要族群（台達電歸電源與重電、智邦歸網通、穩懋與全新歸光通訊），占比以金額前 50 合計為分母、不是全市場投信總額，看的是相對集中度。");
   return h;
 }
+function newBuySection(t){
+  var list=t.newBuys||[],prev=(t.newBuyPrevDays==null?5:t.newBuyPrevDays);
+  var h='<div class="card newbuycard" style="margin-top:12px"><h3>🆕 投信剛建倉提醒 <span class="num" style="color:#ffb020">'+list.length+' 檔</span> <span class="dim" style="font-size:13px;font-weight:500">'+t.to+'</span></h3>'+
+   '<div class="sub">定義：當日投信淨買超，且前 '+prev+' 個交易日投信淨買超皆 ≤0 或無紀錄（首次出現買盤）'+(prev<5?'；歷史不足 5 日，實際回看 '+prev+' 日':"")+'。依推估金額排序，點股票進個股頁。金額很小（如 1 張）多半是零星買盤，看金額與占成交量比例再判斷是不是真建倉。</div>';
+  if(!list.length)return h+'<div class="sub" style="margin-top:8px">這天沒有符合剛建倉定義的股票。</div></div>';
+  h+='<div class="newbuygrid">'+list.map(function(it){
+    return '<div class="newbuyitem" data-stock="'+it.code+'" role="button" tabindex="0" aria-label="'+esc(it.name)+' 剛建倉，點看個股頁" title="占當日成交量 '+fmt(it.ratio,2)+'%">'+
+     '<b>'+esc(it.name)+'</b><span class="tcode num" style="color:var(--dim);font-size:11px;margin-left:5px">'+it.code+'</span>'+(it.mkt==="上櫃"?'<span class="otc" style="background:var(--surface);color:var(--dim);border-radius:5px;font-size:10.5px;padding:1px 5px;margin-left:5px">櫃</span>':"")+
+     '<br><span class="num '+cls(it.lots)+'">'+signed(it.lots)+' 張</span>・<span class="nbamt num">'+signed(it.amt,2)+' 億</span>'+
+     '<br><span class="dim num">'+tprice(it.close)+' <span class="'+cls(it.chg)+'">'+signed(it.chg,2)+'%</span>・占量 '+fmt(it.ratio,1)+'%</span></div>';
+  }).join("")+"</div></div>";
+  return h;
+}
 function trustSection(){
   var w=state.trustWin;
   var t=TRUSTP.periods[w];
@@ -1596,6 +1618,7 @@ function trustSection(){
    '<div class="bars">'+bars+'</div><div class="sub" style="font-size:12px">期間內每日淨買賣（紅買綠賣，單位：億）</div>'+
    '<div class="kv"><span>上市投信淨買賣</span><b class="num '+cls(t.tw)+'">'+signed(t.tw,2)+' 億</b></div>'+
    '<div class="kv"><span>上櫃投信淨買賣</span><b class="num '+cls(t.tp)+'">'+signed(t.tp,2)+' 億</b></div></div>';
+  if(w==="1")h+=newBuySection(t);
   h+=sectorSection(t,lab);
   h+='<h2 style="margin-top:20px;font-size:17px">投信買賣超前 50（'+lab+'）</h2>';
   h+=seg("trustSort",[["amt","依推估金額排序"],["lots","依超張數排序"]],state.trustSort);
