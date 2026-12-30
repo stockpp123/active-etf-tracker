@@ -4722,6 +4722,14 @@ function sectorCalc(){
       return {code:code,name:c[1],price:px,chg:ch,share:share||0,
               ret20:(a&&b)?(b/a-1)*100:null}});
     var reps=members.slice().sort(function(x,y){return y.share-x.share}).slice(0,5);
+    /* 絕對報酬中位數與廣度（2026-12-30 回測）：RS>0 且絕對報酬>0 的真強型
+       未來60日超額約抗跌型兩倍；廣度（站上MA20比例）全族群單調有效。 */
+    var absRets=members.map(function(m){return m.ret20}).filter(function(v){return v!=null&&isFinite(v)});
+    var absMed=absRets.length?secMedian(absRets):null;
+    var abN=0,abUp=0;codes.forEach(function(c){var w=[],ok=true;
+      for(var i2=last-19;i2<=last;i2++){var v=closeOf(c,i2);if(!v){ok=false;break}w.push(v)}
+      if(ok&&w.length===20){abN++;if(w[19]>w.reduce(function(a,b){return a+b},0)/20)abUp++}});
+    var breadth=abN?abUp/abN*100:null;
     var st=secStatus(cur.S,cur.drs5,cur.rs20);
     /* 狀態歷史：逐日算 S/狀態（最早可算日為第25個交易日，45日資料窗
        最多回推20日）；連續天數＝今日狀態往前連續同狀態的交易日數，
@@ -4731,7 +4739,7 @@ function sectorCalc(){
     var streak=0;for(var q=hist.length-1;q>=0;q--){if(hist[q]===st[0])streak++;else break}
     var capped=(streak===hist.length);
     var prevStatus=hist.length>1?hist[hist.length-2]:null;
-    return {name:g.name,n:codes.length,rs20:cur.rs20,drs5:cur.drs5,today:cur.today,
+    return {name:g.name,n:codes.length,rs20:cur.rs20,drs5:cur.drs5,today:cur.today,absMed:absMed,breadth:breadth,
             S:cur.S,traj:traj,rsTraj:rsTraj,members:members,reps:reps,
             status:st[0],cls:st[1],streak:streak,capped:capped,prevStatus:prevStatus,cool:(st[0]==="強勢領先"&&cur.drs5<0)};
   }).filter(Boolean);
@@ -4825,6 +4833,8 @@ function sectorView(){
       +'<div><div class="k">ΔRS5</div><div class="v">'+secNum(g.drs5)+'</div></div>'
       +'<div><div class="k">S</div><div class="v">'+secNum(g.S)+'</div></div>'
       +'<div><div class="k">RS20</div><div class="v">'+secNum(g.rs20)+'</div></div>'
+      +'<div><div class="k">20日絕對報酬中位</div><div class="v">'+(g.absMed==null?'—':secNum(g.absMed))+'</div></div>'
+      +'<div><div class="k">廣度・站上MA20</div><div class="v">'+(g.breadth==null?'—':fmt(g.breadth,0)+'%')+'</div></div>'
       +'</div><div class="secreps">'
       +g.reps.map(function(m){return '<button type="button" class="secrep" data-stock="'+m.code+'"><b>'+m.code+' '+esc(m.name)+'</b><br><span class="num">'+price(m.price)
         +' <span class="'+(m.chg>0?"sec-up":m.chg<0?"sec-down":"sec-flat")+'">'+signed(m.chg,2)+'%</span></span></button>'}).join("")
@@ -4846,7 +4856,7 @@ function sectorView(){
     +'今日中位超額＝成分股今日漲跌幅中位數－加權今日漲跌幅。ΔRS5＝RS20 較 5 個交易日前變化。'
     +'S＝1×RS20＋0.25×ΔRS5＋1×今日中位超額（2026-12-29 回測改 RS 為主：RS20 預測力最強、ΔRS5 鑑別力弱），S 軌跡為近 20 個交易日逐日 S。'
     +'狀態以 RS20 為主（2026-12-30 修正）：強勢領先（RS20≥30，ΔRS5&lt;0 只加註「降溫中」、不降級）、初步轉強（10≤RS20&lt;30）、邊界（RS20&lt;10 且 S&gt;-10）、'
-    +'轉弱（-30&lt;S≤-10）、弱勢落後（S≤-30）。注意：回測顯示弱勢落後族群有均值回歸（未來 60 日超額反而高於轉弱），不能解讀成未來續弱。代表股為族群內成交值占比前 5（成分不足 5 檔全列）。'
+    +'轉弱（-30&lt;S≤-10）、弱勢落後（S≤-30）。20日絕對報酬中位＝成分股20日報酬中位數（未扣大盤），RS20為正但絕對報酬為負是抗跌型、不是真強（2026-12-30回測：真強型未來60日超額約抗跌型兩倍）；廣度＝成分股站上MA20比例，回測全族群單調有效（≥70%最佳），但強勢族群內鑑別力弱，只作輔助。注意：回測顯示弱勢落後族群有均值回歸（未來 60 日超額反而高於轉弱），不能解讀成未來續弱。代表股為族群內成交值占比前 5（成分不足 5 檔全列）。'
     +'卡片與簡評的「第N天」＝連續維持同一狀態的交易日數（逐日回算狀態，資料窗最多回推 20 日，達上限標「+」）；'
     +'「第一天」看方向：狀態排序弱勢落後&lt;轉弱&lt;邊界&lt;初步轉強&lt;強勢領先，今日比昨日升級（往強）標「轉強第一天 ↑轉強」（如弱勢落後→轉弱），'
     +'降級才標「轉弱第一天 ↓轉弱」。盤中今日狀態為即時估算、昨日為收盤正式值，簡評隨盤中更新。'
