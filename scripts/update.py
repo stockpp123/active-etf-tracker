@@ -243,8 +243,8 @@ def main():
                 c[2] = quotes[c[0]]["price"]
                 c[3] = round(r * 100, 2)
                 # 新加入成分股 RS/動能可能為 null（無歷史），以中性 100 起算，避免崩潰
-                c[4] = round((c[4] if c[4] is not None else 100.0) * scale, 2)
-                c[5] = round((c[5] if c[5] is not None else 100.0) * scale, 2)
+                c[4] = round((c[4] if c[4] else 100.0) * scale, 2)  # 0/null 視為未取得，中性100起算，防假0
+                c[5] = round((c[5] if c[5] else 100.0) * scale, 2)
         if rets:
             gscale = (1 + sum(rets) / len(rets)) / (1 + index_ret)
             pt = [round(g["points"][-1][0] * gscale, 2), round(g["points"][-1][1] * gscale, 2)]
@@ -273,20 +273,28 @@ def main():
     for g in base_rot["groups"]:
         for c in g["constituents"]:
             if c[0] not in rs["data"] and c[2]:
-                seed_rs = c[4] if c[4] is not None else 100.0
-                seed_mom = c[5] if c[5] is not None else 100.0
+                seed_rs = c[4] if c[4] else 100.0
+                seed_mom = c[5] if c[5] else 100.0
                 rs["data"][c[0]] = [round(seed_rs, 2), round(seed_mom, 2),
                                     [[round(seed_rs, 2), round(seed_mom, 2)]]]
+    for g in base_rot["groups"]:
+        for c in g["constituents"]:
+            d0 = rs["data"].get(c[0])
+            if d0 and c[2] and (not d0[0] or not d0[1]):
+                d0[0] = round(c[4], 2) if c[4] else 100.0
+                d0[1] = round(c[5], 2) if c[5] else 100.0
+                if d0[2] and (not d0[2][-1][0] or not d0[2][-1][1]):
+                    d0[2][-1] = [d0[0], d0[1]]
     for code, bc in base_close.items():
         r = stock_ret(code, bc)
         if r is None or code not in rs["data"]:
             continue
         scale = (1 + r) / (1 + index_ret)
         d = rs["data"][code]
-        d[0] = round((d[0] if d[0] is not None else 100.0) * scale, 2)
-        d[1] = round((d[1] if d[1] is not None else 100.0) * scale, 2)
+        d[0] = round((d[0] if d[0] else 100.0) * scale, 2)
+        d[1] = round((d[1] if d[1] else 100.0) * scale, 2)
         if d[2]:
-            last_pt = [round(d[2][-1][0] * scale, 2), round(d[2][-1][1] * scale, 2)]
+            last_pt = [round((d[2][-1][0] or 100.0) * scale, 2), round((d[2][-1][1] or 100.0) * scale, 2)]
             if append_point and len(d[2]) >= 52:
                 d[2] = d[2][1:] + [last_pt]
             elif append_point:

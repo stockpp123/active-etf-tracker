@@ -2128,9 +2128,9 @@ function flowScoreBadge(r){
    舊權重≥70組合回測60日勝率58.7%/平均+14.97%，新權重組合未重跑、僅評分≥75單項
    勝率56.5%/+11.72%。MA60下為反彈盤勝率較低，嚴選條件不變、橫幅分級提示。 */
 function flowRS(r){
-  if(typeof STOCKRS!=="undefined"&&STOCKRS&&STOCKRS.data&&STOCKRS.data[r.code])
+  if(typeof STOCKRS!=="undefined"&&STOCKRS&&STOCKRS.data&&STOCKRS.data[r.code]&&STOCKRS.data[r.code][0]>0)
     return STOCKRS.data[r.code][0];
-  return r.rs!=null?r.rs:null;
+  return (r.rs!=null&&r.rs>0)?r.rs:null;  /* 0 為假值，視同未取得 */
 }
 function flowRSBadge(r){
   var rs=flowRS(r);
@@ -2982,7 +2982,7 @@ function fundXData(code){
 function stockRsHtml(code){
   var d=(typeof STOCKRS!=="undefined"&&STOCKRS.data)?STOCKRS.data[code]:null;
   var head='<div class="card stockrs"><h3 style="margin:0;font-size:17px">相對強度 RS</h3>';
-  if(!d){
+  if(!d||!(d[0]>0)||!(d[1]>0)){
     return head+'<div class="sub" style="margin-top:6px">此檔不在本次 RS 快照範圍（輪動成分股、四檔 ETF 持股、投信榜與選股清單個股），資料日期 '+STOCKRS.date+' 收盤快照。</div></div>';
   }
   var rs=d[0],mom=d[1],pts=d[2].filter(function(p){return p});
@@ -4099,7 +4099,7 @@ function rotGroupPanel(inline){
   var rows=g.constituents.map(function(c){
       var info=(typeof stockInfo==="function")?stockInfo(c[0]):null;
       return{code:c[0],name:c[1],info:info,price:c[2]!=null?c[2]:(info?info.close:null),
-        chg:c[3]!=null?c[3]:(info?info.chg:null),rs:c[4],mom:c[5],etfs:c[6]||""};
+        chg:c[3]!=null?c[3]:(info?info.chg:null),rs:(c[4]>0?c[4]:null),mom:(c[5]>0?c[5]:null),etfs:c[6]||""};
     }).sort(function(a,b){
       var av=sortKey==="mom"?a.mom:a.rs,bv=sortKey==="mom"?b.mom:b.rs;
       if(av==null&&bv==null)return 0;
