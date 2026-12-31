@@ -11,8 +11,10 @@
   日期與掃描日不符（回補舊日期）時只掃上市並於 coverage 標明。
 分點：MoneyDJ 券商分點進出明細（concords.moneydj.com/z/zc/zco/zco.djhtm，
   證交所／櫃買買賣日報表整理），每檔候選查買超／賣超前 15 大分點；
-  4 線程、每請求間隔 0.25~0.6 秒、失敗重試 2 次，遇 403/429 立即中止
-  本輪（保留前值、標 pending），不硬闖。
+  2 線程＋全域限速（任兩請求至少間隔0.6秒）、失敗重試；403/429 不中止
+  整包，改全域退避（暫停30→60→120秒）後重試該檔，最多4輪退避仍失敗
+  才標 pending。已掃結果寫 data/WARRANT_CACHE.json 快取，中斷後下一班
+  （22:45）續掃未完成部分，不重掃已完成（2026-12-31 限流修正）。
 異常＝單一非發行商分點買超占成交量 ≥50%、買超 ≥300 張、
   買超金額 ≥150 萬元，且只買不賣／買賣比 ≥3／占成交量 ≥60% 居其一。
   買超金額＝買超張數 × MoneyDJ 平均買超成本 × 1000（推估均價即該成本）。
@@ -51,7 +53,7 @@ ALERT_MIN_PCT = 50.0
 ALERT_MIN_LOTS = 300
 ALERT_MIN_AMT = 1_500_000
 KEEP_DAYS = 10
-WORKERS = 4
+WORKERS = 2  # 2026-12-31 MoneyDJ限流教訓：4線程42/915即403，降2線程
 
 TWSE_TYPES = [("0999", "call"), ("0999P", "put"), ("0999C", "bull"), ("0999B", "bear")]
 TPEX_DAILY = "https://www.tpex.org.tw/openapi/v1/tpex_warrant_daily_quts"
@@ -64,6 +66,35 @@ ISSUER_ALIASES = {"中信": ("中信", "中國信託")}
 
 class RateLimited(Exception):
     pass
+
+
+# 全域限速：所有線程共用，任兩次 MoneyDJ 請求至少間隔 REQ_GAP 秒；
+# 403/429 時全域退避 PAUSE_UNTIL，期間所有線程一起等，不硬闖也不中止整包。
+REQ_GAP = 0.6
+_rate_lock = threading.Lock()
+_next_req = [0.0]
+_pause_until = [0.0]
+
+
+def throttle():
+    while True:
+        with _rate_lock:
+            now = time.time()
+            wait = max(_next_req[0], _pause_until[0]) - now
+            if wait <= 0:
+                _next_req[0] = now + REQ_GAP
+                return
+        time.sleep(min(wait, 5))
+
+
+def backoff(round_no):
+    """403/429 全域退避：第1~4輪暫停30/60/120/240秒。"""
+    pause = 30 * (2 ** round_no)
+    with _rate_lock:
+        _pause_until[0] = max(_pause_until[0], time.time() + pause)
+    print(f"warrant MoneyDJ rate-limited, global backoff {pause}s "
+          f"(round {round_no + 1})", flush=True)
+    time.sleep(pause)
 
 
 def load(name, default=None):
@@ -246,7 +277,12 @@ def probe_branch_date(code, iso):
     """探測 MoneyDJ 該檔分點最後更新日（YYYY-MM-DD），抓不到回 None。"""
     url = (f"https://concords.moneydj.com/z/zc/zco/zco.djhtm"
            f"?a={code}&e={iso}&f={iso}")
+    throttle()
     status, body = http_bytes(url, timeout=30)
+    if status in (403, 429):
+        backoff(0)
+        throttle()
+        status, body = http_bytes(url, timeout=30)
     if status in (403, 429):
         raise RateLimited(f"MoneyDJ {status}")
     if status != 200 or not body:
@@ -256,24 +292,29 @@ def probe_branch_date(code, iso):
     return "-".join(m.groups()) if m else None
 
 
-def fetch_branch(code, iso, abort):
-    """查單檔分點，失敗重試；403/429 設 abort 並拋 RateLimited。"""
+def fetch_branch(code, iso, abort=None):
+    """查單檔分點：全域限速、失敗重試、403/429 全域退避後重試（最多4輪）。
+
+    不再因單檔限流中止整包；4輪退避仍失敗回 None，由呼叫端標 pending
+    並靠快取下一班續掃。abort 參數保留相容舊呼叫，不再使用。
+    """
     url = (f"https://concords.moneydj.com/z/zc/zco/zco.djhtm"
            f"?a={code}&e={iso}&f={iso}")
-    for a in range(3):
-        if abort.is_set():
-            raise RateLimited("aborted")
-        time.sleep(random.uniform(0.25, 0.6))
+    rl_round = 0
+    for a in range(8):
+        throttle()
         status, body = http_bytes(url, timeout=30)
         if status in (403, 429):
-            abort.set()
-            raise RateLimited(f"MoneyDJ {status}")
+            if rl_round >= 4:
+                return None
+            backoff(rl_round)
+            rl_round += 1
+            continue
         if status == 200 and body:
             parsed = parse_branch_page(body.decode("big5", "replace"), iso)
             if parsed:
                 return parsed
-        if a < 2:
-            time.sleep(3 * (a + 1))
+        time.sleep(3 * (a + 1))
     return None
 
 
@@ -420,37 +461,50 @@ def main(now=None, force=False, target_date=None):
                     "reason": f"MoneyDJ 分點尚未更新到 {iso}"
                               f"（最後更新日 {probe_date}）"}
 
-        abort = threading.Event()
-        alerts, scanned, failed = [], 0, []
+        # 續掃快取：上一班中斷時已掃的 code/alerts 存 WARRANT_CACHE.json，
+        # 本班只掃未完成部分（快取日期/候選總數不符就丟棄重掃）
+        cache = load("WARRANT_CACHE.json") or {}
+        done = {}
+        if cache.get("date") == iso and cache.get("total") == total:
+            done = {c: a for c, a in cache.get("done", {}).items()}
+            if done:
+                print(f"warrant {iso} resume cache {len(done)}/{total}",
+                      flush=True)
+        todo = [c for c in cands if c["code"] not in done]
+        alerts = [a for a in done.values() if a]
+        scanned, failed = len(done), []
         with ThreadPoolExecutor(max_workers=WORKERS) as ex:
-            futs = {ex.submit(fetch_branch, c["code"], iso, abort): c
-                    for c in cands}
+            futs = {ex.submit(fetch_branch, c["code"], iso): c
+                    for c in todo}
             for fut in as_completed(futs):
                 cand = futs[fut]
                 try:
                     parsed = fut.result()
-                except RateLimited:
+                except Exception:
                     parsed = None
-                    failed.append(cand["code"])
-                    continue
                 if parsed is None:
                     failed.append(cand["code"])
                     continue
                 scanned += 1
                 alert = build_alert(cand, *parsed)
+                done[cand["code"]] = alert
                 if alert:
                     alerts.append(alert)
-                if scanned % 100 == 0:
+                if scanned % 50 == 0:
+                    save("WARRANT_CACHE.json",
+                         {"date": iso, "total": total, "done": done})
                     print(f"warrant {iso} scanned {scanned}/{total} "
                           f"alerts {len(alerts)}", flush=True)
 
         if failed:
+            save("WARRANT_CACHE.json",
+                 {"date": iso, "total": total, "done": done})
             saved["pending"] = {"date": iso, "scanned": scanned, "total": total}
             save("WARRANT.json", saved)
             return {**info, "scanned": scanned, "alerts": len(alerts),
                     "incomplete": True, "failed": len(failed),
                     "failed_codes": failed[:20],
-                    "rate_limited": abort.is_set()}
+                    "rate_limited": True}
 
         alerts.sort(key=lambda a: (-a[8], -a[13]))
         entry = {"date": iso, "scanned": scanned, "total": total,
@@ -464,6 +518,10 @@ def main(now=None, force=False, target_date=None):
         saved["days"] = [days[k] for k in sorted(days, reverse=True)][:KEEP_DAYS]
         saved["pending"] = None
         save("WARRANT.json", saved)
+        try:
+            os.remove(os.path.join(DATA, "WARRANT_CACHE.json"))
+        except OSError:
+            pass
         print(f"warrant {iso} done scanned {scanned}/{total} "
               f"alerts {len(alerts)} coverage={coverage}", flush=True)
         return {**info, "scanned": scanned, "alerts": len(alerts)}
