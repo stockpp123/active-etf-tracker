@@ -1110,7 +1110,7 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None, rev_hist=No
 
     # K版「週K突破」：週量>前5週均量1.2倍、週收盤>週MA5/10/20/60、
     # 週收盤>前10週最高價、20日均成交金額≥2,000萬元；品質分排序
-    # （營收YoY/ROE/毛利率/月K百分位等權）挑前10。
+    # （營收YoY/ROE/毛利率/月K百分位等權）挑前15（2027-01-01 Su 指定由前10改前15）。
     # 每週統計一次（2027-01-01 Su 指定，不是每日）：只在週五收盤後
     # 用完整週K重算；週五休市時由 main 以 k_week_complete 標記該週
     # 最後交易日（或下個交易日補算上一完整週）。週一至週四沿用
@@ -1133,7 +1133,8 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None, rev_hist=No
     prev_k = (prev_day or {}).get("k") or {}
     k_frozen = None
     if (prev_k.get("weekly") and prev_k.get("weekKey") == k_week_key
-            and not prev_k.get("pending")):
+            and not prev_k.get("pending")
+            and len(prev_k.get("items") or []) >= min(15, prev_k.get("qualCount") or 0)):
         k_frozen = copy.deepcopy(prev_k)
     k_cand = []
     for code, s in ({} if k_frozen else state["stocks"]).items():
@@ -1298,7 +1299,7 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None, rev_hist=No
         "u": {"qualCount": u_total, "items": u_items},
         "w": {"qualCount": len(w_cand), "seasonOn": season_on,
               "items": w_cand[:8], "revAccApprox": any(x.get("revAcc") is None for x in w_cand[:8])},
-        "k": k_frozen or {"qualCount": len(k_cand), "items": k_cand[:10],
+        "k": k_frozen or {"qualCount": len(k_cand), "items": k_cand[:15],
               "pending": weeks_ready < 500, "weekly": True,
               "weekKey": k_week_key, "weekMonday": k_monday,
               "updatedDate": k_updated},
