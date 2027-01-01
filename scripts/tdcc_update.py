@@ -8,6 +8,8 @@
   中大戶 = 分級 12-14（400-1000張），百分點（判斷「中大戶升格」用）
   散戶Δ = 未達400張（分級1-11）持有股數週變化率%
   連2週 = 前一週400張以上占比也增加 >=0.1 個百分點
+  回頭車 = 上週400張大戶占比減少 >=1pp、本週增加 >=1pp（2027-01-01 Su 依旺來圖指定；
+           圖中標記者上週皆 <=-1.02pp、未標者 >-1pp，故門檻取 1pp 而非任意正負）
   中大戶升格 = 400-1000張占比下降 >=0.1pp 且千張占比上升（中大戶往千張移動）
 Universe：ALLS 目錄上市櫃普通股（4位數、非00開頭ETF）。股本變動假變化排除
 （2027-01-01 Su 指定加強，原僅排除總股數週變化 >5%，誠研 +4.22% 墊出全部
@@ -143,6 +145,7 @@ def build(state):
             "retailDelta": round((c[3] / p[3] - 1) * 100, 2) if p[3] else None,
             "prevDelta": round(prev_d, 2) if prev_d is not None else None,
             "streak2": bool(prev_d is not None and prev_d >= 0.1 and big_d >= 0.1),
+            "turnaround": bool(prev_d is not None and prev_d <= -1 and big_d >= 1),
             "upgrade": bool(c[2] - p[2] <= -0.1 and c[1] - p[1] > 0),
             "capChg": round(cap_chg, 2),
             "people": c[5], "peopleDelta": c[5] - p[5],

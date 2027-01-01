@@ -4638,6 +4638,7 @@ function tdccView(){
     if(robot[r.code])t+='<span class="tdtag robot">機器人</span>';
     if(r.upgrade)t+='<span class="tdtag">中大戶升格</span>';
     if(r.streak2)t+='<span class="tdtag">連2週</span>';
+    if(r.turnaround||(r.prevDelta!=null&&r.prevDelta<=-1&&r.bigDelta>=1))t+='<span class="tdtag">回頭車</span>';
     if(Math.abs(r.capChg)>=0.5)t+='<span class="tdtag">股本'+sgn(r.capChg)+'%</span>';
     return t;
   }
@@ -4649,16 +4650,18 @@ function tdccView(){
      +'<td class="num '+cls(r.bigDelta)+'"><b>'+sgn(r.bigDelta)+'</b></td>'
      +'<td class="num '+cls(r.kDelta)+'">'+sgn(r.kDelta)+'</td>'
      +'<td class="num '+cls(r.retailDelta)+'">'+(r.retailDelta==null?"—":sgn(r.retailDelta))+'</td>'
+     +'<td class="num '+cls(r.peopleDelta)+'">'+(r.peopleDelta==null?"—":(r.peopleDelta>0?"+":"")+fmt(r.peopleDelta))+'</td>'
      +'<td class="num">'+fmt(r.bigPct,2)+'</td></tr>';
   }).join("");
   var top=(d.gain||[])[0];
   var robotIn=(d.gain||[]).slice(0,25).filter(function(r){return robot[r.code]});
   function nz(x){return x==null?0:x}
   function peoplePct(r){return fmt(Math.abs(nz(r.peopleDelta))/Math.max(nz(r.people)-nz(r.peopleDelta),1)*100,1)}
-  function brief(r){return '<b>'+esc(r.name)+'</b> '+r.code+' 大戶 '+sgn(r.bigDelta)+'／千張 '+sgn(r.kDelta)+'／散戶 '+(r.retailDelta==null?"—":sgn(r.retailDelta))+'，持股 '+fmt(r.bigPct,2)+'%'+(r.streak2?'，連2週':'')}
+  function brief(r){return '<b>'+esc(r.name)+'</b> '+r.code+' 大戶 '+sgn(r.bigDelta)+'／千張 '+sgn(r.kDelta)+'／散戶 '+(r.retailDelta==null?"—":sgn(r.retailDelta))+'，持股 '+fmt(r.bigPct,2)+'%'+(r.streak2?'，連2週':'')+((r.turnaround||(r.prevDelta!=null&&r.prevDelta<=-1&&r.bigDelta>=1))?'，回頭車（上週 '+sgn(r.prevDelta)+'）':'')}
   var gain25=(d.gain||[]).slice(0,25),gain50=(d.gain||[]).slice(0,50),lossTop=(d.loss||[]).slice(0,3);
   var streak25=gain25.filter(function(r){return r.streak2});
   var upgrade25=gain25.filter(function(r){return r.upgrade});
+  var turnaround25=gain25.filter(function(r){return r.turnaround||(r.prevDelta!=null&&r.prevDelta<=-1&&r.bigDelta>=1)});
   var keyHtml="";
   if(top){
     keyHtml='<div class="tdcckey"><b>重點</b><br>'
@@ -4678,6 +4681,9 @@ function tdccView(){
      +'・<b>中大戶升格</b>：週增前25名中有 '+upgrade25.length+' 檔'
      +(upgrade25.length?'（'+upgrade25.map(function(r){return esc(r.name)}).join('、')+'）':'')
      +'，代表400–1000張持股占比下降、千張以上占比上升，籌碼由中大戶往千張大戶移動。<br>'
+     +'・<b>回頭車</b>：週增前25名中有 '+turnaround25.length+' 檔上週大戶減 ≥1pp、本週增 ≥1pp'
+     +(turnaround25.length?'（'+turnaround25.map(function(r){return esc(r.name)+' 上週 '+sgn(r.prevDelta)+' → 本週 '+sgn(r.bigDelta)}).join('、')+'）':'')
+     +'，代表上週分散、本週重新往大戶集中；單週反轉也可能是法人調倉或ETF申贖，要搭配千張Δ與股東人數Δ一起看。<br>'
      +(robotIn.length?'・<b>機器人族群</b>前25名占 '+robotIn.length+' 檔：'+robotIn.map(function(r){return esc(r.name)+' '+r.code+' '+sgn(r.bigDelta)+'（千張 '+sgn(r.kDelta)+'、散戶 '+(r.retailDelta==null?"—":sgn(r.retailDelta))+'）'}).join('、')+'，族群同步集中比單一檔更值得留意。<br>':"")
      +gain25.map(function(r,i){return {r:r,i:i}}).filter(function(x){return x.r.capChg>=1&&x.r.totalDeltaLots!=null&&x.r.capPadPp!=null}).slice(0,3).map(function(x){
         var r=x.r;
@@ -4689,7 +4695,7 @@ function tdccView(){
   }
   var h='<h2>大戶籌碼分層・'+(dir==="gain"?"週增":"週減")+' TOP 50</h2>'
    +'<div class="sub">集保股權分散表｜千張大戶・400張大戶・散戶｜依400張以上持股占比週變化排序'
-   +'（大戶Δ／千張Δ為百分點，散戶Δ為未達400張持有股數週變化率%）。資料日期 <b class="num">'+d.date+'</b>，'
+   +'（大戶Δ／千張Δ為百分點，散戶Δ為未達400張持有股數週變化率%，人數Δ為股東人數週增減）。資料日期 <b class="num">'+d.date+'</b>，'
    +'與前一週 <b class="num">'+d.compareDate+'</b> 比較；全上市櫃普通股 '+fmt(d.universe)+' 檔，'
    +'已排除股本變動假變化 '+fmt(d.excludedCapChange)+' 檔（總股數週變化 ≥1%，或股本墊高/墊低 ≥0.3pp 且占大戶Δ一半以上）'
    +((d.excludedCapList&&d.excludedCapList.length)?'：'+d.excludedCapList.slice(0,8).map(function(r){return esc(r.name)+' '+r.code+'（大戶'+sgn(r.bigDelta)+'、股本'+sgn(r.capChg)+'%）'}).join('、')+(d.excludedCapList.length>8?' 等':''):'')
@@ -4697,13 +4703,15 @@ function tdccView(){
    +keyHtml
    +'<div class="scanchips"><span class="scanchip">大戶＝400張以上</span><span class="scanchip">千張＝1000張以上</span>'
    +'<span class="scanchip">連2週＝前一週400張占比也增 ≥0.1pp</span>'
-   +'<span class="scanchip">中大戶升格＝400–1000張占比降且千張占比升</span></div>'
+   +'<span class="scanchip">中大戶升格＝400–1000張占比降且千張占比升</span>'
+   +'<span class="scanchip">回頭車＝上週大戶減 ≥1pp、本週增 ≥1pp</span>'
+   +'<span class="scanchip">人數Δ＝股東人數週增減（人）</span></div>'
    +'<div class="tdccctl">'+seg("tdccDir",[["gain","週增 TOP50"],["loss","週減 TOP50"]],dir)
    +'<button type="button" class="warrbtn" style="margin-top:0" data-tdccstreak="1" aria-pressed="'+!!state.tdccStreakOnly+'">'
    +(state.tdccStreakOnly?"顯示全部":"只看連2週")+'</button></div>'
    +'<div class="tblwrap"><table class="tdcctbl"><thead><tr><th>#</th><th>代號</th><th>名稱</th>'
-   +'<th>大戶Δ</th><th>千張Δ</th><th>散戶Δ</th><th>持股%</th></tr></thead><tbody>'
-   +(body||'<tr><td colspan="7" class="dim" style="text-align:center">無符合</td></tr>')
+   +'<th>大戶Δ</th><th>千張Δ</th><th>散戶Δ</th><th>人數Δ</th><th>持股%</th></tr></thead><tbody>'
+   +(body||'<tr><td colspan="8" class="dim" style="text-align:center">無符合</td></tr>')
    +'</tbody></table></div>';
   h+='<div class="sub" style="font-size:12.5px;margin-top:14px">紅＝增、綠＝減。資料來源：TDCC 集保戶股權分散表（每週最後一個營業日後公布，19:45完整版自動抓取並與上週比較；官方只給最新一週，本站自行存檔逐週累積）。'
    +'大戶占比上升代表籌碼往大戶集中，不等於必漲，也可能是股本變動、ETF申贖或法人調倉，僅供參考，不構成投資建議。</div>';
