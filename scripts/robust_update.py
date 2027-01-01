@@ -636,14 +636,14 @@ def weekly_breakout_at(weeks, i):
     """第 i 週是否符合週K突破的週線條件（不含20日均成交金額濾網）。
 
     條件與每週掃描相同：週量>前5週均量1.2倍、週收盤站上週
-    MA5/10/20/60、週收盤突破前10週最高價。一律用完整週K
+    MA5/10/20/52、週收盤突破前10週最高價。一律用完整週K
     （週五收盤後統計，週中不重算）。
     """
-    if i < 59 or i >= len(weeks):
+    if i < 51 or i >= len(weeks):
         return False
     wclose = weeks[i][2]
     closes = [w[2] for w in weeks[:i + 1]]
-    if not all(wclose > sum(closes[-n:]) / n for n in (5, 10, 20, 60)):
+    if not all(wclose > sum(closes[-n:]) / n for n in (5, 10, 20, 52)):
         return False
     if wclose <= max(w[1] for w in weeks[i - 10:i]):
         return False
@@ -657,16 +657,16 @@ def weekly_breakout_signal_week(weeks):
     回傳 (signalWeek週一ISO日期, signalWeekKey, signalWeekApprox)；
     目前不符合回 None。用存檔72週歷史逐週回推，不受每日入選
     前10名與 signalDate 種子日影響。若連續段延伸到可判定範圍
-    起點（第60週，之前缺週MA60無法判定），標 approx。
+    起點（第52週，之前缺週MA52無法判定），標 approx。
     """
     if not weekly_breakout_at(weeks, len(weeks) - 1):
         return None
     start = len(weeks) - 1
-    while start > 59 and weekly_breakout_at(weeks, start - 1):
+    while start > 51 and weekly_breakout_at(weeks, start - 1):
         start -= 1
     key = int(weeks[start][0])
     monday = date.fromisocalendar(key // 100, key % 100, 1)
-    return monday.isoformat(), key, start == 59
+    return monday.isoformat(), key, start == 51
 
 
 def mark_signal(x, p, prev_date, iso):
@@ -1108,7 +1108,7 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None, rev_hist=No
             x.pop("_er", None); x.pop("_gmi", None); x.pop("_ra", None)
         w_cand.sort(key=lambda x: -x["score"])
 
-    # K版「週K突破」：週量>前5週均量1.2倍、週收盤>週MA5/10/20/60、
+    # K版「週K突破」：週量>前5週均量1.2倍、週收盤>週MA5/10/20/52（2027-01-01 Su 指定由MA60改MA52）、
     # 週收盤>前10週最高價、20日均成交金額≥2,000萬元；品質分排序
     # （營收YoY/ROE/毛利率/月K百分位等權）挑前15（2027-01-01 Su 指定由前10改前15）。
     # 每週統計一次（2027-01-01 Su 指定，不是每日）：只在週五收盤後
@@ -1116,7 +1116,7 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None, rev_hist=No
     # 最後交易日（或下個交易日補算上一完整週）。週一至週四沿用
     # 上次週統計名單凍結不變，頁面標統計週（週一）與更新日。
     # 出場（頁面標明）：停損7%、抱60日後跌破MA20出場、最多15檔大盤弱半倉。
-    # 回測35.6%/3.58/+22.5%/-24.6%/1013筆（20年年化+19.1%），降權。
+    # 回測MA52版36.4%/3.46/+22.9%/-24.8%/1007筆（20年年化+18.7%；MA60版35.6%/3.58/+22.5%/-24.6%），降權。
     _kd = datetime.strptime(iso, "%Y-%m-%d").date()
     _k_cur_wk = _kd.isocalendar()[0] * 100 + _kd.isocalendar()[1]
     if _kd.weekday() == 4 or k_week_complete:
@@ -1134,6 +1134,7 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None, rev_hist=No
     k_frozen = None
     if (prev_k.get("weekly") and prev_k.get("weekKey") == k_week_key
             and not prev_k.get("pending")
+            and all("weekMa52" in x for x in (prev_k.get("items") or []))
             and len(prev_k.get("items") or []) >= min(15, prev_k.get("qualCount") or 0)):
         k_frozen = copy.deepcopy(prev_k)
     k_cand = []
@@ -1142,12 +1143,12 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None, rev_hist=No
             continue
         name, market, closes, vols, amts, months, chg, vol = s[:8]
         weeks = [w for w in s[8] if w[0] <= k_week_key]
-        if len(weeks) < 61 or weeks[-1][0] != k_week_key:
+        if len(weeks) < 53 or weeks[-1][0] != k_week_key:
             continue
         wclose = weeks[-1][2]
         wcloses = [w[2] for w in weeks]
-        wma = {n: sum(wcloses[-n:]) / n for n in (5, 10, 20, 60)}
-        if not all(wclose > wma[n] for n in (5, 10, 20, 60)):
+        wma = {n: sum(wcloses[-n:]) / n for n in (5, 10, 20, 52)}
+        if not all(wclose > wma[n] for n in (5, 10, 20, 52)):
             continue
         prev10_high = max(w[1] for w in weeks[-11:-1])
         if wclose <= prev10_high:
@@ -1172,7 +1173,7 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None, rev_hist=No
             "volumeLots": weeks[-1][3],
             "weekVolRatio": round(wvr, 2), "prev10High": prev10_high,
             "breakPct": round((wclose / prev10_high - 1) * 100, 2),
-            "weekMa5": round(wma[5], 2), "weekMa60": round(wma[60], 2),
+            "weekMa5": round(wma[5], 2), "weekMa52": round(wma[52], 2),
             "revYoy": round(rev_yoy, 2) if rev_yoy is not None else None,
             "roe": roe, "gm": gm,
             "monthK": round(mk, 1) if mk is not None else None,
@@ -1350,7 +1351,7 @@ def main(now=None):
     if not state["date"]:
         print("robust: no price data, keep previous")
         return {"date": None, "fetched": []}
-    # 週K突破需60週週線：state無週線時往回抓約460曆日只補週線（一次性）
+    # 週K突破需52週週線：state無週線時往回抓約460曆日只補週線（一次性）
     _ready = sum(1 for s in state["stocks"].values() if len(s) >= 9 and len(s[8]) >= 61)
     if _ready < 500 and not state.get("weeksBackfillTried"):
         state["weeksBackfillTried"] = True
