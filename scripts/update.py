@@ -364,7 +364,7 @@ def main():
             etf_info["robust"] = robust_info
         except Exception as e:
             print(f"ROBUST scan failed, keep previous: {e}")
-        for mod_name in ["options_update", "trust_update", "margin_update", "warrant_update", "tdcc_update", "monthk_update"]:
+        for mod_name in ["options_update", "trust_update", "margin_update", "warrant_update", "tdcc_update", "monthk_update", "dividend_update"]:
             try:
                 mod = __import__(mod_name)
                 info = mod.main(now)
@@ -443,6 +443,12 @@ def main():
             manifest["files"][name] = {"file": f"data/{name}.json", "date": obj.get(key), "source": src}
         except Exception:
             pass
+    try:
+        dv = load("DIV.json")
+        manifest["files"]["DIV"] = {"file": "data/DIV.json", "date": dv.get("date"),
+            "source": "證交所TWT49U＋櫃買exDailyQ除權息彙總，依除息年度近10年，19:45滾動（scripts/dividend_update.py）"}
+    except Exception:
+        pass
     try:
         td = load("TDCC.json")
         manifest["files"]["TDCC"] = {"file": "data/TDCC.json", "date": td.get("date"),

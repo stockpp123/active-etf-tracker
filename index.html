@@ -2644,6 +2644,7 @@ function goBack(){
 }
 
 var FUND=null;
+var DIV=null;
 function fundMonth(i){var m=12+i;var y=2021+Math.floor((m-1)/12);m=(m-1)%12+1;return y+"/"+(m<10?"0":"")+m}
 function fundQ(i){return (2022+Math.floor(i/4))+"Q"+(i%4+1)}
 var FW=680,FH=185,FL=56,FR=16,FT=10,FB=28;
@@ -2773,11 +2774,60 @@ function chgPct(cur,prev){return (cur==null||prev==null||prev===0)?null:(cur-pre
 function fNoData(title,note){
   return fCard(title,"無資料","",'<div class="fnodata">'+note+"</div>");
 }
+
+/* 歷年配息卡：DIV.json（證交所TWT49U＋櫃買exDailyQ，依除息年度彙總近10年）。
+   配息率＝該除息年度現金股利合計÷前一年度EPS合計（季配息為近似，EPS僅2022年起有資料）；
+   現金殖利率＝各次現金股利÷除息前收盤價合計。上市權息同日官方只給合計，不假拆現金/股票。 */
+function divCard(code,qs){
+  var rows=(typeof DIV!=="undefined"&&DIV&&DIV.data)?DIV.data[code]:null;
+  if(!rows)return fNoData("歷年配息（除息年度）","近 10 年查無除權息紀錄（未配息、新上市櫃，或資料尚未更新）。");
+  var years=DIV.years,lab=years.map(String);
+  var cash=rows.map(function(r){return r?r[0]:null});
+  var rg=fRange(cash,0,0)||[0,1];
+  var lastI=-1;for(var i=rows.length-1;i>=0;i--)if(rows[i]){lastI=i;break}
+  var last=rows[lastI];
+  function epsYear(y){
+    if(!qs)return null;var s=0;
+    for(var q=0;q<4;q++){var idx=(y-2022)*4+q;if(idx<0||idx>=qs.length||!qs[idx]||qs[idx][0]==null)return null;s+=qs[idx][0]}
+    return s;
+  }
+  function payout(i){
+    var r=rows[i];if(!r||r[0]==null)return null;
+    var e=epsYear(years[i]-1);return (e&&e>0)?r[0]/e*100:null;
+  }
+  var info=(typeof stockInfo==="function")?stockInfo(code):null;
+  var curYield=(info&&info.close&&last&&last[0]!=null)?last[0]/info.close*100:null;
+  var tbl='<div class="tunit">依除息年度彙總（季／半年配息同年加總）；配息率＝現金股利÷前一年度 EPS 合計，EPS 資料自 2022 年起，季配息為近似；上市權息同日官方表只給權值＋息值合計，現金／股票欄以「—」表示不假拆。</div>'+
+    '<div class="tscroll"><table class="ftbl"><thead><tr><th>除息年度</th><th>現金股利(元)</th><th>股票股利(元)</th><th>權息合計</th><th>現金殖利率(%)</th><th>配息率(%)</th></tr></thead><tbody>';
+  for(var j=rows.length-1;j>=0;j--){
+    var r=rows[j],po=payout(j);
+    function c(v,d){return '<td class="num">'+(v==null?"—":fmt(v,d==null?2:d))+"</td>"}
+    tbl+='<tr><td class="num">'+years[j]+(j===rows.length-1?"（至今）":"")+"</td>"+
+      (r?c(r[0])+c(r[1])+c(r[2])+c(r[3],2)+c(po,1):'<td class="num dim">—</td><td class="num dim">—</td><td class="num dim">—</td><td class="num dim">—</td><td class="num dim">—</td>')+"</tr>";
+  }
+  tbl+="</tbody></table></div>";
+  return fCard("歷年配息（除息年度）",
+    years[lastI]+" 現金 "+(last[0]==null?"—":fmt(last[0],2)+" 元"),
+    '<span>近 10 年現金股利（元/股，依除息年度加總）</span>'+
+    (curYield!=null?'<span>以最新收盤計殖利率 <b class="num">'+fmt(curYield,2)+'%</b></span>':"")+
+    (payout(lastI)!=null?'<span>配息率 <b class="num">'+fmt(payout(lastI),1)+'%</b></span>':""),
+    '<svg viewBox="0 0 '+FW+" "+FH+'" role="img" aria-label="歷年現金股利柱狀圖">'+
+    fGrid(0,rg[1],function(v){return fmt(v,Math.abs(v)>=10?0:1)})+
+    fBars(cash,lab,0,rg[1],null,function(){return "#f5b921"})+
+    fXLab(lab,1)+fCross()+
+    fHover(fBarXs(cash.length),lab,function(j){
+      var r=rows[j];if(!r)return null;
+      return lab[j]+" 年除息\\n#f5b921::現金股利::"+(r[0]==null?"—（權息合計 "+fmt(r[2],2)+"）":fmt(r[0],2)+" 元")+
+        (r[1]?"\\n#5aa2ff::股票股利::"+fmt(r[1],2)+" 元":"")+
+        (r[3]!=null?"\\n#8fa0b5::現金殖利率::"+fmt(r[3],2)+"%":"")+
+        (payout(j)!=null?"\\n#8fa0b5::配息率::"+fmt(payout(j),1)+"%":"");})+
+    "</svg>",tbl);
+}
 function fundSection(code){
   var h='<h2>基本面（營收・獲利）</h2>';
   var d=((typeof FUND!=="undefined"&&FUND.data)?FUND.data[code]:null)||fundXData(code);
   if(!d){
-    return h+'<div class="card" style="margin-top:12px"><div class="sub">這檔查無月營收／季報申報資料（ETF 不申報基本面、金融業不申報月營收，或新上市櫃尚未申報），基本面圖表無法顯示；投信買賣超仍可切回「買賣超數據」頁籤查看。</div></div>';
+    return h+'<div class="fundgrid" style="margin-top:12px">'+divCard(code,null)+"</div>"+'<div class="card" style="margin-top:12px"><div class="sub">這檔查無月營收／季報申報資料（ETF 不申報基本面、金融業不申報月營收，或新上市櫃尚未申報），基本面圖表無法顯示；投信買賣超仍可切回「買賣超數據」頁籤查看。</div></div>';
   }
   var rev=d.r,qs=d.q,i;
   var lastRev=-1;for(i=rev.length-1;i>=0;i--)if(rev[i]!=null){lastRev=i;break}
@@ -2935,6 +2985,7 @@ function fundSection(code){
   }else{
     cards.push(fNoData("EPS（單季）","查無季報 EPS 資料。"));
   }
+  cards.push(divCard(code,qs));
   h+='<div class="fundgrid">'+cards.join("")+"</div>";
   var talk="";
   if(lastS!=null&&lastL!=null)
@@ -4871,7 +4922,7 @@ document.getElementById("app").innerHTML="<div style=\"padding:40px;text-align:c
 
 /* GitHub Pages 資料載入：讀 data/*.json 覆蓋內嵌快照；失敗保留快照。盤中每5分鐘重抓。 */
 (function(){
- var FILES=["FUND","DATA","PERF","WIND","MARGIN","MARGINHIST","MONTHK","TRUSTP","OPTDATA","OPTEXTRA","OPTFUT","TRUSTD","ETFFLOW","ALLS","FUNDX","SCAN","MSCAN","S333SCAN","S333SCAN90","S318SCAN","S715SCAN","S118SCAN","MACDSCAN","ROBUSTSCAN","ROTDATA","STOCKRS","WARRANT","FLOW","TDCC"];
+ var FILES=["FUND","DATA","PERF","WIND","MARGIN","MARGINHIST","MONTHK","TRUSTP","OPTDATA","OPTEXTRA","OPTFUT","TRUSTD","ETFFLOW","ALLS","FUNDX","SCAN","MSCAN","S333SCAN","S333SCAN90","S318SCAN","S715SCAN","S118SCAN","MACDSCAN","ROBUSTSCAN","ROTDATA","STOCKRS","WARRANT","FLOW","TDCC","DIV"];
  function enrich(name,obj){
    if(name==="S715SCAN"&&obj&&obj.days)obj.days.forEach(function(d){if(d.items&&d.items.length&&Array.isArray(d.items[0]))d.items=d.items.map(function(a){return{code:a[0],name:a[1],market:a[2],industry:a[3],close:a[4],changePct:a[5],volumeLots:a[6],revYoys:a[7],opLatest:a[8]}});});
    if(name==="S118SCAN"&&obj&&obj.days)obj.days.forEach(function(d){if(d.items&&d.items.length&&Array.isArray(d.items[0]))d.items=d.items.map(function(a){return{code:a[0],name:a[1],market:a[2],industry:a[3],close:a[4],changePct:a[5],volumeLots:a[6],capitalYi:a[7],revMonth:a[8],revenueYi:a[9],priorHighYi:a[10],exceedPct:a[11]}});});
