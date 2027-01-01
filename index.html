@@ -3276,7 +3276,7 @@ function sigStripHtml(){
   if(!d)return "";
   var dateLab=d.date.length===7?d.date.replace("-","/"):d.date.slice(5).replace("-","/");
   var head='<div class="sigstrip-head"><b>'+(d.week?"出現訊號那週":"最開始訊號時間")+'</b>　'+esc(d.title)+'・'+dateLab+' 入選 <b class="num">'+d.rows.length+' 檔</b>'
-    +' <span class="dim">'+(d.week?"每檔本輪連續符合週K突破條件的第一週（標該週週一，依訊號週新到舊），不是入選前10名那天；本週訊號在週中仍可能消失。":"每檔本輪連續入選的第一天（依首次訊號新到舊），不是今天、也不是最後一次；隔天才進場。")+'標 ≤ 代表訊號早於可查範圍起點、實際更早，追高前先看訊號是不是已經舊了。點個股看詳情。</span></div>';
+    +' <span class="dim">'+(d.week?"每檔本輪連續符合週K突破條件的第一週（標該週週一，依訊號週新到舊），不是入選前10名那天；名單每週五收盤後統計一次，週中凍結不變。":"每檔本輪連續入選的第一天（依首次訊號新到舊），不是今天、也不是最後一次；隔天才進場。")+'標 ≤ 代表訊號早於可查範圍起點、實際更早，追高前先看訊號是不是已經舊了。點個股看詳情。</span></div>';
   if(!d.rows.length)return '<div class="sigstrip">'+head+'<div class="dim" style="margin-top:6px;font-size:13.5px">目前入選 0 檔，沒有'+(d.week?"訊號週":"最開始訊號時間")+'。</div></div>';
   var sorted=d.rows.slice().sort(function(a,b){
     var da=a.sig?a.sig.date:"",db=b.sig?b.sig.date:"";
@@ -3319,7 +3319,7 @@ function scanResultsHtml(day){
       +"</div></div>";
   }else{
     h+=indDistHtml(items);
-    h+='<div class="tblwrap scantbl"><table><thead><tr><th>名次</th><th>股票</th><th>收盤</th><th>漲跌</th><th>量比</th><th class="hide-m">成交量</th><th class="hide-m">突破幅度</th></tr></thead><tbody>'
+    h+='<div class="tblwrap scantbl"><table><thead><tr><th>名次</th><th>股票</th><th>'+(meta.key==="k"?"週收盤":"收盤")+'</th><th>'+(meta.key==="k"?"週漲跌":"漲跌")+'</th><th>量比</th><th class="hide-m">成交量</th><th class="hide-m">突破幅度</th></tr></thead><tbody>'
      +items.map(function(it,i){
         return '<tr class="clickable" data-stock="'+it.code+'" tabindex="0"><td class="num dim"><b>'+(i+1)+'</b></td>'
         +'<td><b>'+esc(it.name)+'</b> <span class="dim num">'+it.code+'</span><span class="mkt">'+(it.market==="tpex"?"上櫃":"上市")+"</span>"+indBadge(it)
@@ -3864,7 +3864,7 @@ var ROBUST_META={
   bt:[["65.5%","勝率"],["3.34","盈虧比"],["+21.5%","年化報酬"],["-18.0%","最大回撤"]],
   plain:"這版是<b>季節性＋品質</b>：台股 11–2 月有作帳／旺季效應，只在這段進場、其餘月份空手，再用毛利率改善與 ROE &gt; 10% 確認公司品質，挑前8檔。帳面勝率與盈虧比是這系列最高、回撤最淺，但年化含空手期只有 +21.5%（錨點偏移平均僅約+12.1%），且是 30,000 個策略搜尋挑出來的，交易筆數少、換月份勝率容易崩，季節性可能是陷阱，不要當穩贏。3–10 月名單會顯示空手、不是資料缺漏；訊號收盤後確認、隔天進場，抱60天、不設機械停損。"},
  robustK:{key:"k",title:"週K突破",
-  sub:"週K量增＋站上所有週均線＋過近10週新高，品質分挑前10檔（降權觀察）。分數＝候選股內百分位（營收YoY＋ROE＋毛利率＋月K等權）滿分100。週K以本週至今計算，週五收盤後為完整週K。出場：停損7%、抱60日後跌破MA20出場、最多15檔大盤弱半倉。",
+  sub:"週K量增＋站上所有週均線＋過近10週新高，品質分挑前10檔（降權觀察）。分數＝候選股內百分位（營收YoY＋ROE＋毛利率＋月K等權）滿分100。每週統計一次：週五收盤後用完整週K計算（週五休市順延至該週最後交易日或下個交易日補算），週一至週四名單凍結不變、週中不重算。出場：停損7%、抱60日後跌破MA20出場、最多15檔大盤弱半倉。",
   chips:["週量 &gt; 前5週均量 1.2倍","週收盤 &gt; 週MA5/10/20/60","週收盤 &gt; 前10週最高價","20日均成交金額 ≥ 2,000萬元","品質分挑前10檔","停損7%・抱60日後跌破MA20出場"],
   btSub:"2016–2026全上市櫃回測・週五訊號次日收盤進場・停損7%・抱60日後跌破MA20出場・最多15檔大盤弱半倉・成本0.585%・1,013筆（20年年化+19.1%；舊量比+突破排序實測僅30.9%/+12.9%/回撤-37.3%，已換品質排序；倖存者偏差，年化高估）",
   bt:[["35.6%","勝率"],["3.58","盈虧比"],["+22.5%","年化報酬"],["-24.6%","最大回撤"]],
@@ -3898,12 +3898,13 @@ function robustResultsHtml(mode,day){
     return (b[key]||0)-(a[key]||0)});
   var h=((meta.key==="o"||meta.key==="x")&&day.taiexBelowMa60?'<div class="scannote" style="margin-bottom:10px"><b>大盤濾網提示：</b>加權 '+fmt(day.taiexClose)+' 低於 MA60 '+fmt(day.taiexMa60)+'，回測規則不新進場；下方只是選股訊號。</div>':"")
    +((meta.key==="q"||meta.key==="u"||meta.key==="t")&&day.taiexBelowMa60?'<div class="scannote" style="margin-bottom:10px"><b>大盤減半提示：</b>加權 '+fmt(day.taiexClose)+' 低於 MA60 '+fmt(day.taiexMa60)+'，回測規則部位減半。</div>':"")
+   +(meta.key==="k"?'<div class="scannote" style="margin-bottom:10px"><b>每週統計一次</b>：'+(part.weekMonday?'統計週 <b class="num">'+part.weekMonday.slice(5).replace("-","/")+'（週一）</b>・更新日 <b class="num">'+(part.updatedDate||"")+'</b>，週五收盤後用完整週K計算，週一至週四名單凍結不變。':'舊名單（每日統計時期產生），下個交易日盤後補算上一完整週，之後每週五收盤後更新一次。')+'</div>':"")
    +'<div class="scanhead"><div style="font-size:15px"><b>入選 '+(items.length-graceN)+' 檔</b>'+' <span class="dim" style="font-size:13.5px">符合條件 '+fmt(part.qualCount)+' 檔・掃描 '+fmt(day.universeCount)+' 檔上市上櫃普通股</span></div>'
    +seg("robustSort",meta.key==="q"?[["score","分數"],["revYoy","營收YoY"],["qualScore","品質分數"],["changePct","漲跌"]]:meta.key==="u"?[["score","分數"],["revYoy","營收YoY"],["changePct","漲跌"]]:meta.key==="w"?[["score","分數"],["roe","ROE"],["gmImp","毛利改善"],["changePct","漲跌"]]:meta.key==="k"?[["score","分數"],["weekVolRatio","週量比"],["breakPct","突破幅度"],["changePct","漲跌"]]:meta.key==="t"?[["score","分數"],["revYoy","營收YoY"],["weekVolRatio","週量比"],["changePct","漲跌"]]:meta.key==="x"?[["score","分數"],["monthK","月K"],["ret120Pct","120日報酬"],["changePct","漲跌"]]:meta.key==="o"?[["score","分數"],["revYoy","營收YoY"],["monthK","月K"],["changePct","漲跌"]]:[["score","分數"],["revYoy","營收YoY"],["roe","ROE"],["changePct","漲跌"]],state.robustSort)
    +"</div>";
   if(items.length===0){
     h+='<div class="card" style="margin-top:12px"><div class="empty">'
-      +(meta.key==="k"&&part.pending?"週K突破週線資料補齊中，下一次 19:45 盤後更新後顯示，名單空白不是沒有入選股。":meta.key==="t"&&part.pending?"月強週量3.0週線資料補齊中，下一次 19:45 盤後更新後顯示，名單空白不是沒有入選股。":meta.key==="o"&&part.pending?"月強優化版月線資料補齊中，下一次 19:45 盤後更新後顯示，名單空白不是沒有入選股。":meta.key==="x"&&part.pending?"月強三率版120日歷史資料補齊中，下一次 19:45 盤後更新後顯示，名單空白不是沒有入選股。":meta.key==="w"&&part.seasonOn===false?"現在是 3–10 月非旺季，旺季品質策略空手不進場（只在 11–2 月進場），名單空白是策略規則、不是資料缺漏。":day.date.slice(5).replace("-","/")+" 沒有股票同時符合「"+meta.title+"」的全部條件。條件嚴格，弱勢盤入選變少或歸零是策略的正常結果。")
+      +(meta.key==="k"&&part.pending?"週K突破週線資料補齊中，下一次週五收盤後每週統計後顯示，名單空白不是沒有入選股。":meta.key==="t"&&part.pending?"月強週量3.0週線資料補齊中，下一次 19:45 盤後更新後顯示，名單空白不是沒有入選股。":meta.key==="o"&&part.pending?"月強優化版月線資料補齊中，下一次 19:45 盤後更新後顯示，名單空白不是沒有入選股。":meta.key==="x"&&part.pending?"月強三率版120日歷史資料補齊中，下一次 19:45 盤後更新後顯示，名單空白不是沒有入選股。":meta.key==="w"&&part.seasonOn===false?"現在是 3–10 月非旺季，旺季品質策略空手不進場（只在 11–2 月進場），名單空白是策略規則、不是資料缺漏。":day.date.slice(5).replace("-","/")+" 沒有股票同時符合「"+meta.title+"」的全部條件。條件嚴格，弱勢盤入選變少或歸零是策略的正常結果。")
       +"</div></div>";
   }else{
     h+=indDistHtml(items);
@@ -3938,7 +3939,7 @@ function robustResultsHtml(mode,day){
         +'<td class="num hide-m">'+fmt(it.gm,1)+'%</td>'
         +'<td class="num hide-m">'+fmt(it.monthK,1)+'</td></tr>'}).join("")
      +"</tbody></table></div>"
-     +'<div class="sub" style="font-size:12.5px;margin-top:8px">點個股看投信買賣超與基本面。'+(meta.key==="x"?"月K與月MA6乖離只用上一完整月（月K還原價）；三率TTM年增＝毛利率/營益率/淨利率近四季與去年同季近四季的百分點差，任一沒數據不入選、全<0否決；訊號次日收盤才進場，每日最多新進2檔。":meta.key==="o"?"月K與月MA6乖離只用上一完整月（月K還原價）；營收YoY 為最新已知月營收年增率；首次訊號＝本輪連續入選第一天，訊號次日收盤才進場。":meta.key==="k"?"週量比＝本週量÷前5週均量；訊號週＝本輪連續符合週K突破條件的第一週（標該週週一，用72週歷史逐週回推），不是入選前10名那天；本週訊號週中仍可能消失。":"贏大盤＝60日報酬減加權指數60日報酬（pp）；出量＝5日均量÷20日均量；營收YoY 為最新已知月營收年增率；ROE 為近四季稅後淨利÷平均權益；毛利率為最新單季。")+'</div>';
+     +'<div class="sub" style="font-size:12.5px;margin-top:8px">點個股看投信買賣超與基本面。'+(meta.key==="x"?"月K與月MA6乖離只用上一完整月（月K還原價）；三率TTM年增＝毛利率/營益率/淨利率近四季與去年同季近四季的百分點差，任一沒數據不入選、全<0否決；訊號次日收盤才進場，每日最多新進2檔。":meta.key==="o"?"月K與月MA6乖離只用上一完整月（月K還原價）；營收YoY 為最新已知月營收年增率；首次訊號＝本輪連續入選第一天，訊號次日收盤才進場。":meta.key==="k"?"週量比＝統計週量÷前5週均量；訊號週＝本輪連續符合週K突破條件的第一週（標該週週一，用72週歷史逐週回推），不是入選前10名那天；名單每週五收盤後統計一次，週中凍結不變。":"贏大盤＝60日報酬減加權指數60日報酬（pp）；出量＝5日均量÷20日均量；營收YoY 為最新已知月營收年增率；ROE 為近四季稅後淨利÷平均權益；毛利率為最新單季。")+'</div>';
   }
   return h;
 }
@@ -3956,7 +3957,7 @@ function robustSectionHtml(mode){
     return '<h2 style="margin-top:16px">'+meta.title+'</h2><div class="card" style="margin-top:12px"><div class="empty">'+meta.title+'掃描資料尚未取得，19:45 盤後更新後顯示。</div></div>';
   var day=stratDay(ROBUSTSCAN,state.robustDate);
   var h='<h2 style="margin-top:16px">'+meta.title+'</h2>'
-   +'<div class="sub">'+meta.sub+'資料日期 <b class="num" id="robustDateLab"></b>，每日盤後自動更新'
+    +'<div class="sub">'+meta.sub+'資料日期 <b class="num" id="robustDateLab"></b>，'+(meta.key==="k"?"每週五收盤後統計一次":"每日盤後自動更新")
    +(day.revYm?'（營收資料年月 '+day.revYm+'）':"")+(day.finQuarter?'（財報 '+day.finQuarter+'）':"")+'。</div>'
    +chipsHtml(meta.chips)
    +backtestHtml(meta.btSub,meta.bt)
@@ -3973,7 +3974,7 @@ function bindRobust(mode){
   updateRobustResults(mode);
 }
 function scanView(){
-  var scanNote='<div class="scannote">只有「月強優化版」與「週K突破」在策略按鈕下方顯示訊號時間區（與下方表格個股旁徽章）：月強優化版標「首次訊號 MM/DD」＝本輪連續入選的第一天；週K突破標「訊號週 MM/DD」＝出現訊號那週的週一（用72週歷史逐週回推連續符合條件的第一週）。標 ≤ 代表訊號早於可查範圍起點、實際更早，追高前先看訊號是不是已經舊了。其他策略不顯示訊號日期。2026-12-26全策略重測再優化：穩健/品質/聯集/旺季(top8)/週K(量1.2倍+品質排序)/月強週量(降權offset標示)/月強優化(乖離+2~8%)/月強三率(120日>+15%)/MACD(營收>10%)每日盤後自動更新；日K改營收排序、月K加三率否決、333/318改8槽執行口徑、715降權、118改大盤弱不新進場——日K/月K/333/318/715/118清單為快照（舊條件產生、新條件下次快照起套用），資料日期見該頁籤。</div>';
+  var scanNote='<div class="scannote">只有「月強優化版」與「週K突破」在策略按鈕下方顯示訊號時間區（與下方表格個股旁徽章）：月強優化版標「首次訊號 MM/DD」＝本輪連續入選的第一天；週K突破每週統計一次（週五收盤後完整週K，週中名單凍結），標「訊號週 MM/DD」＝出現訊號那週的週一（用72週歷史逐週回推連續符合條件的第一週），頁面另標統計週與更新日。標 ≤ 代表訊號早於可查範圍起點、實際更早，追高前先看訊號是不是已經舊了。其他策略不顯示訊號日期。2026-12-26全策略重測再優化：穩健/品質/聯集/旺季(top8)/週K(量1.2倍+品質排序)/月強週量(降權offset標示)/月強優化(乖離+2~8%)/月強三率(120日>+15%)/MACD(營收>10%)每日盤後自動更新（週K突破改每週五收盤後統計一次）；日K改營收排序、月K加三率否決、333/318改8槽執行口徑、715降權、118改大盤弱不新進場——日K/月K/333/318/715/118清單為快照（舊條件產生、新條件下次快照起套用），資料日期見該頁籤。</div>';
   var modeSeg=scanNote+'<div class="scanmodewrap">'+seg("scanMode",[["robustB","穩健出量高勝率"],["robustA","穩健出量2.2"],["robustC","穩健出量2.5"],["robustQ","品質趨勢2.6"],["robustU","綜合聯集"],["robustW","旺季品質"],["robustK","週K突破"],["robustT","月強週量3.0"],["robustO","月強優化版"],["robustX","月強三率版"],["daily","日K主策略"],["monthly","月K爆量突破"],["s333","策略333"],["s318","策略318"],["s715","策略715"],["s118","策略118"],["macd","MACD突破"]],state.scanMode)+'</div><div id="sigStrip">'+sigStripHtml()+"</div>";
   if(state.scanMode==="monthly"){
     app.innerHTML=modeSeg+mscanSectionHtml();

@@ -59,6 +59,7 @@ U版「綜合聯集opt」：B版入選 ∪ Q版入選，再以 營收x2＋RS＋�
 首次無狀態時往回抓約460曆日暖機（較慢）；本機可用 ROBUST_SEED_DIR
 指向 strategy-book 資料目錄快速種子。
 """
+import copy
 import json
 import os
 import re
@@ -634,9 +635,9 @@ def pct_ranks(vals):
 def weekly_breakout_at(weeks, i):
     """第 i 週是否符合週K突破的週線條件（不含20日均成交金額濾網）。
 
-    條件與每日掃描相同：週量>前5週均量1.5倍、週收盤站上週
-    MA5/10/20/60、週收盤突破前10週最高價。歷史週用完整週K，
-    本週用本週至今（週中訊號可能消失，次日掃描會重算）。
+    條件與每週掃描相同：週量>前5週均量1.2倍、週收盤站上週
+    MA5/10/20/60、週收盤突破前10週最高價。一律用完整週K
+    （週五收盤後統計，週中不重算）。
     """
     if i < 59 or i >= len(weeks):
         return False
@@ -647,7 +648,7 @@ def weekly_breakout_at(weeks, i):
     if wclose <= max(w[1] for w in weeks[i - 10:i]):
         return False
     prev5_vol = sum(w[3] for w in weeks[i - 5:i]) / 5
-    return bool(prev5_vol and weeks[i][3] / prev5_vol > 1.5)
+    return bool(prev5_vol and weeks[i][3] / prev5_vol > 1.2)
 
 
 def weekly_breakout_signal_week(weeks):
@@ -913,7 +914,7 @@ def x_part(state, iso, rev, fin, prev_day, adj_mk=None):
     return {"qualCount": len(out), "items": out[:8], "pending": ready < 500}
 
 
-def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None, rev_hist=None, rev_ym=None):
+def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None, rev_hist=None, rev_ym=None, k_week_complete=False):
     taiex = state.get("taiex") or []
     tx_ret60 = taiex[-1] / taiex[-61] - 1 if len(taiex) >= 61 and taiex[-61] else None
     cur_ym = iso[:4] + iso[5:7]
@@ -1109,15 +1110,39 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None, rev_hist=No
 
     # K版「週K突破」：週量>前5週均量1.2倍、週收盤>週MA5/10/20/60、
     # 週收盤>前10週最高價、20日均成交金額≥2,000萬元；品質分排序
-    # （營收YoY/ROE/毛利率/月K百分位等權）挑前10。週K以本週至今計算。
+    # （營收YoY/ROE/毛利率/月K百分位等權）挑前10。
+    # 每週統計一次（2027-01-01 Su 指定，不是每日）：只在週五收盤後
+    # 用完整週K重算；週五休市時由 main 以 k_week_complete 標記該週
+    # 最後交易日（或下個交易日補算上一完整週）。週一至週四沿用
+    # 上次週統計名單凍結不變，頁面標統計週（週一）與更新日。
     # 出場（頁面標明）：停損7%、抱60日後跌破MA20出場、最多15檔大盤弱半倉。
     # 回測35.6%/3.58/+22.5%/-24.6%/1013筆（20年年化+19.1%），降權。
+    _kd = datetime.strptime(iso, "%Y-%m-%d").date()
+    _k_cur_wk = _kd.isocalendar()[0] * 100 + _kd.isocalendar()[1]
+    if _kd.weekday() == 4 or k_week_complete:
+        k_week_key = _k_cur_wk
+        k_updated = iso
+    else:
+        _prev_fri = _kd - timedelta(days=_kd.weekday() + 3)
+        k_week_key = _prev_fri.isocalendar()[0] * 100 + _prev_fri.isocalendar()[1]
+        # 正常週一至週四會凍結沿用週五名單（updatedDate=週五）；
+        # 只有週五休市/管線漏跑需補算上一完整週時，更新日才是補算日
+        k_updated = iso
+    k_monday = date.fromisocalendar(
+        k_week_key // 100, k_week_key % 100, 1).isoformat()
+    prev_k = (prev_day or {}).get("k") or {}
+    k_frozen = None
+    if (prev_k.get("weekly") and prev_k.get("weekKey") == k_week_key
+            and not prev_k.get("pending")):
+        k_frozen = copy.deepcopy(prev_k)
     k_cand = []
-    for code, s in state["stocks"].items():
-        if len(s) < 9 or len(s[8]) < 61 or len(s[4]) < 20:
+    for code, s in ({} if k_frozen else state["stocks"]).items():
+        if len(s) < 9 or len(s[4]) < 20:
             continue
         name, market, closes, vols, amts, months, chg, vol = s[:8]
-        weeks = s[8]
+        weeks = [w for w in s[8] if w[0] <= k_week_key]
+        if len(weeks) < 61 or weeks[-1][0] != k_week_key:
+            continue
         wclose = weeks[-1][2]
         wcloses = [w[2] for w in weeks]
         wma = {n: sum(wcloses[-n:]) / n for n in (5, 10, 20, 60)}
@@ -1140,8 +1165,10 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None, rev_hist=No
         rev_yoy = rev.get(code)
         sig_week = weekly_breakout_signal_week(weeks)
         k_cand.append({
-            "code": code, "name": name, "market": market, "close": closes[-1],
-            "changePct": chg, "volumeLots": vol,
+            "code": code, "name": name, "market": market, "close": wclose,
+            "changePct": round((wclose / weeks[-2][2] - 1) * 100, 2)
+            if weeks[-2][2] else None,
+            "volumeLots": weeks[-1][3],
             "weekVolRatio": round(wvr, 2), "prev10High": prev10_high,
             "breakPct": round((wclose / prev10_high - 1) * 100, 2),
             "weekMa5": round(wma[5], 2), "weekMa60": round(wma[60], 2),
@@ -1271,8 +1298,10 @@ def scan_day(state, iso, rev, fin, prev_day, qual=None, adj_mk=None, rev_hist=No
         "u": {"qualCount": u_total, "items": u_items},
         "w": {"qualCount": len(w_cand), "seasonOn": season_on,
               "items": w_cand[:8], "revAccApprox": any(x.get("revAcc") is None for x in w_cand[:8])},
-        "k": {"qualCount": len(k_cand), "items": k_cand[:10],
-              "pending": weeks_ready < 500},
+        "k": k_frozen or {"qualCount": len(k_cand), "items": k_cand[:10],
+              "pending": weeks_ready < 500, "weekly": True,
+              "weekKey": k_week_key, "weekMonday": k_monday,
+              "updatedDate": k_updated},
         "t": {"qualCount": len(t_cand), "items": t_cand[:20],
               "pending": t_ready < 500},
         "o": optimized_part(state, iso, rev, fin, prev_day, adj_mk),
@@ -1458,9 +1487,13 @@ def main(now=None):
         save("ROBUSTSTATE.json", state)
     except Exception as e:
         print(f"robust adj monthK failed, use unadjusted: {e}")
-    if state["date"] not in days or fetched or qual_updated or "w" not in days[state["date"]] or days[state["date"]].get("w", {}).get("pending") or "k" not in days[state["date"]] or days[state["date"]].get("k", {}).get("pending") or "t" not in days[state["date"]] or days[state["date"]].get("t", {}).get("pending") or "o" not in days[state["date"]] or days[state["date"]].get("o", {}).get("pending") or "x" not in days[state["date"]] or days[state["date"]].get("x", {}).get("pending") or days[state["date"]].get("reoptVer") != 2:
-        day = scan_day(state, state["date"], fund["rev"], fund["fin"], prev_day, fund.get("qual"), adj_mk, fund.get("revHist"), fund.get("revYm"))
-        day["reoptVer"] = 2
+    if state["date"] not in days or fetched or qual_updated or "w" not in days[state["date"]] or days[state["date"]].get("w", {}).get("pending") or "k" not in days[state["date"]] or days[state["date"]].get("k", {}).get("pending") or "t" not in days[state["date"]] or days[state["date"]].get("t", {}).get("pending") or "o" not in days[state["date"]] or days[state["date"]].get("o", {}).get("pending") or "x" not in days[state["date"]] or days[state["date"]].get("x", {}).get("pending") or days[state["date"]].get("reoptVer") != 3:
+        _sd = datetime.strptime(state["date"], "%Y-%m-%d").date()
+        _nd = now.date()
+        # 週五休市（今天週五但行情停在週四）或週末手動跑：該週週K已完整
+        _k_complete = _nd.weekday() >= 5 or (_nd.weekday() == 4 and _sd < _nd)
+        day = scan_day(state, state["date"], fund["rev"], fund["fin"], prev_day, fund.get("qual"), adj_mk, fund.get("revHist"), fund.get("revYm"), k_week_complete=_k_complete)
+        day["reoptVer"] = 3
         day["revYm"] = fund.get("revYm")
         day["finQuarter"] = fund.get("finQuarter")
         days[state["date"]] = day
