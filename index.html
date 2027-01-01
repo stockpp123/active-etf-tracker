@@ -4638,7 +4638,7 @@ function tdccView(){
     if(robot[r.code])t+='<span class="tdtag robot">機器人</span>';
     if(r.upgrade)t+='<span class="tdtag">中大戶升格</span>';
     if(r.streak2)t+='<span class="tdtag">連2週</span>';
-    if(Math.abs(r.capChg)>=1)t+='<span class="tdtag">股本'+sgn(r.capChg)+'%</span>';
+    if(Math.abs(r.capChg)>=0.5)t+='<span class="tdtag">股本'+sgn(r.capChg)+'%</span>';
     return t;
   }
   var body=rows.map(function(r,i){
@@ -4691,7 +4691,9 @@ function tdccView(){
    +'<div class="sub">集保股權分散表｜千張大戶・400張大戶・散戶｜依400張以上持股占比週變化排序'
    +'（大戶Δ／千張Δ為百分點，散戶Δ為未達400張持有股數週變化率%）。資料日期 <b class="num">'+d.date+'</b>，'
    +'與前一週 <b class="num">'+d.compareDate+'</b> 比較；全上市櫃普通股 '+fmt(d.universe)+' 檔，'
-   +'已排除總股數週變化超過5%的股本變動個股 '+fmt(d.excludedCapChange)+' 檔。</div>'
+   +'已排除股本變動假變化 '+fmt(d.excludedCapChange)+' 檔（總股數週變化 ≥1%，或股本墊高/墊低 ≥0.3pp 且占大戶Δ一半以上）'
+   +((d.excludedCapList&&d.excludedCapList.length)?'：'+d.excludedCapList.slice(0,8).map(function(r){return esc(r.name)+' '+r.code+'（大戶'+sgn(r.bigDelta)+'、股本'+sgn(r.capChg)+'%）'}).join('、')+(d.excludedCapList.length>8?' 等':''):'')
+   +'。</div>'
    +keyHtml
    +'<div class="scanchips"><span class="scanchip">大戶＝400張以上</span><span class="scanchip">千張＝1000張以上</span>'
    +'<span class="scanchip">連2週＝前一週400張占比也增 ≥0.1pp</span>'

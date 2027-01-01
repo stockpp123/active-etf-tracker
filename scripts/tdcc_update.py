@@ -9,8 +9,11 @@
   散戶Δ = 未達400張（分級1-11）持有股數週變化率%
   連2週 = 前一週400張以上占比也增加 >=0.1 個百分點
   中大戶升格 = 400-1000張占比下降 >=0.1pp 且千張占比上升（中大戶往千張移動）
-Universe：ALLS 目錄上市櫃普通股（4位數、非00開頭ETF）；總股數週變化絕對值
->5% 者視為股本變動排除（增減資/新上市等會扭曲占比），1-5% 保留並標示。
+Universe：ALLS 目錄上市櫃普通股（4位數、非00開頭ETF）。股本變動假變化排除
+（2027-01-01 Su 指定加強，原僅排除總股數週變化 >5%，誠研 +4.22% 墊出全部
+大戶Δ仍進榜）：總股數週變化絕對值 >=1% 直接排除；或股本墊高/墊低（新股全歸
+大戶/減資全出大戶的極端估計）絕對值 >=0.3pp 且占大戶Δ一半以上（同方向）也排除。
+前一週同樣判定，假變化不計連2週。被排除者列 excludedCapList 供查。
 抓不到或資料不足時保留前值，不寫假資料。
 """
 import csv
@@ -106,19 +109,33 @@ def build(state):
     cur, prev = snaps[-1], snaps[-2]
     prev2 = snaps[-3] if len(snaps) >= 3 else None
     uni = universe()
-    rows, excluded = [], 0
+    def cap_fake(c, p):
+        """股本變動是否足以製造假大戶Δ。回傳 (排除?, cap_chg%, pad_pp)。"""
+        cap_chg = (c[4] / p[4] - 1) * 100
+        pad = (p[0] / 100 * p[4] + (c[4] - p[4])) / c[4] * 100 - p[0] if c[4] else 0
+        big_d = c[0] - p[0]
+        fake = abs(cap_chg) >= 1 or (
+            abs(pad) >= 0.3 and big_d * pad > 0 and abs(pad) >= 0.5 * abs(big_d))
+        return fake, cap_chg, pad
+
+    rows, excluded_list = [], []
     for code, meta in uni.items():
         c, p = cur["data"].get(code), prev["data"].get(code)
         if not c or not p or not p[4]:
             continue
-        cap_chg = (c[4] / p[4] - 1) * 100
-        if abs(cap_chg) > 5:
-            excluded += 1
+        fake, cap_chg, cap_pad = cap_fake(c, p)
+        if fake:
+            excluded_list.append({
+                "code": code, "name": meta["name"],
+                "bigDelta": round(c[0] - p[0], 2),
+                "capChg": round(cap_chg, 2), "capPadPp": round(cap_pad, 2)})
             continue
         big_d = c[0] - p[0]
         prev_d = None
         if prev2 and prev2["data"].get(code):
-            prev_d = p[0] - prev2["data"][code][0]
+            p2 = prev2["data"][code]
+            if p2[4] and not cap_fake(p, p2)[0]:
+                prev_d = p[0] - p2[0]
         rows.append({
             "code": code, "name": meta["name"], "market": meta["market"],
             "bigPct": round(c[0], 2), "bigDelta": round(big_d, 2),
@@ -133,7 +150,7 @@ def build(state):
             "bigSharesDeltaLots": round((c[0] * c[4] - p[0] * p[4]) / 100 / 1000),
             # 股本變動說明用：總股數週增減張數；新股全歸大戶時最多墊高大戶占比的百分點
             "totalDeltaLots": round((c[4] - p[4]) / 1000),
-            "capPadPp": round(((p[0] / 100 * p[4] + (c[4] - p[4])) / c[4] * 100 - p[0]), 2) if c[4] else None,
+            "capPadPp": round(cap_pad, 2),
         })
     gain = sorted(rows, key=lambda r: -r["bigDelta"])[:50]
     loss = sorted(rows, key=lambda r: r["bigDelta"])[:50]
@@ -141,7 +158,8 @@ def build(state):
         "date": cur["date"], "compareDate": prev["date"],
         "prevDate": prev2["date"] if prev2 else None,
         "source": "TDCC 集保戶股權分散表（opendata id=1-5）",
-        "universe": len(rows), "excludedCapChange": excluded,
+        "universe": len(rows), "excludedCapChange": len(excluded_list),
+        "excludedCapList": sorted(excluded_list, key=lambda r: -abs(r["bigDelta"]))[:20],
         "gainCount1pp": sum(1 for r in rows if r["bigDelta"] >= 1),
         "lossCount1pp": sum(1 for r in rows if r["bigDelta"] <= -1),
         "gain": gain, "loss": loss,
